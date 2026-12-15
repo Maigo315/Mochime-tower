@@ -482,3 +482,118 @@ body:has(dialog[open]){overflow:hidden}
   .bells small{font-size:12px}
   .belfry .ring .figure{max-height:19vh}
 }
+
+/* 第二章　三時がこない */
+#app.clockroom:before{background-image:url(art/clock.webp)}
+.second .level{background:linear-gradient(#7861af,#4b347d);color:#fff9e9;border-color:#472b61;box-shadow:inset 0 2px #cfbfff,0 3px #382455}
+.second .level small{color:#ffe69a;font-size:.76em}
+.second .steps{background:#442551cc}
+.chapters,.chapterpick,.partner,.backstory,.treathead,.treathead>div,.recipe,.borrowed{display:flex;align-items:center;gap:10px}
+.chapters{width:min(100%,680px);margin:0 auto;justify-content:center;gap:15px}
+.chapterpick{color:#694231;flex:1;justify-content:center;background:#fff9e8;border-radius:25px;border:3px solid #7c4932;line-height:1.4;font-size:1.16rem;padding:5px;box-shadow:0 4px #78432d}
+.chapterpick small{font-size:.8rem}
+.chapterpick[aria-pressed=true]{background:linear-gradient(#ffec90,#ffc54f);outline:3px solid #fff4cc}
+.chapterpick:nth-child(2)[aria-pressed=true]{background:linear-gradient(#8965b6,#5b398a);color:#fff9da;border-color:#4a2b60;box-shadow:0 4px #452c68,inset 0 2px #c59fea}
+.chapterpick img,.partner img,.backstory img{width:55px;height:55px;object-fit:contain}
+.backstory{line-height:1.45;text-align:left;justify-content:center;font-size:1rem;color:#663a7a}
+.partner{padding:8px 12px;width:100%;line-height:1.35}
+.partner .icon:last-child{margin-left:auto;width:1.1em}
+.partner small,.backstory small,.recipe small{font-size:.84em;color:#845431}
+.partnerlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.borrowed{font-size:.88em;color:#6c3888;margin-bottom:6px}
+.borrowed img{width:34px;height:34px}
+.prep:has(.chapters){gap:16px}
+.prep:has(.chapters) .loadout{gap:12px;padding:18px}
+.prep:has(.chapters) .hero{gap:9px}
+.prep:has(.chapters) .stand .figure{height:clamp(100px,16vh,160px)}
+.prep:has(.chapters) .three .icon{height:clamp(34px,5vh,60px)}
+.treatbtn{background:linear-gradient(#fff5ed,#ffc9b4);box-shadow:inset 0 2px white,inset 0 -4px #f99981,0 3px #8c512b}
+.flavortext,.milestone{color:#99455c}
+.treathead,.recipe{justify-content:space-between}
+.treathead>div{justify-content:center}
+.treathead .mochi{width:74px;height:74px}
+.treathead h3{line-height:1.35}
+.treathead .round{width:36px;height:36px;border-width:2px}
+.feedback,.speaking{background:#ffebbf;border-radius:12px;font-size:.87rem;padding:7px;margin:9px auto 13px}
+.speaking{background:#ffe4d7;color:#913a4f}
+.recipes{gap:9px}
+.recipe{padding:9px 12px;gap:9px}
+.recipe span{flex:1}
+.recipe strong{background:#ffce68;border:1px solid #be773c;padding:4px 9px;font-size:.87rem;border-radius:17px;white-space:nowrap}
+.recipe.eating:disabled{background:#f6ffd8;border-color:#92b557;opacity:1;filter:none;cursor:default}
+.recipe.eating strong{background:#658630;color:white;border-color:#557321}
+.stamps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px auto}
+.stamps div{border:2px dashed #dfb785;border-radius:15px;font-size:.83rem;padding:6px 0;background:#fff9ea}
+.stamps .stamped{border:2px solid #e08759;color:#a3442b;background:#ffe6c0}
+.stamps small{font-size:.95em}
+.snackbox .pearl{margin-top:12px}
+.buffs{flex-wrap:wrap;max-width:100%}
+.buffs .tag{background:#57427d;color:#fff6e1}
+.alarm{background:linear-gradient(#66418c,#402550);justify-items:center}
+.alarm.now{background:linear-gradient(#c34439,#90274c);border-color:#ffdd82}
+.alarm span{justify-content:center}
+.alarm i{min-width:3em}
+.alarm.now b{color:#ffef8d}
+.unlocked{background:#f2e2ff;border-radius:18px;color:#693872;padding:10px}
+.teatime .mochi,.teatime .mochi:nth-child(4){width:22%;margin:0 -1%}
+.teatime .mochi:first-child{width:26%}
+.summary{flex-wrap:wrap}
+.backstory>.icon{width:1.1em}
+@media(min-width:711px) and (max-height:900px){
+  .prep:has(.chapters){padding:12px 0 20px;gap:12px}
+  .prep:has(.chapters) .bar h1{font-size:1.9rem}
+  .prep:has(.chapters) .chapterpick img{height:45px}
+  .prep:has(.chapters) .loadout,.prep:has(.chapters) .hero{padding:12px 18px;gap:8px}
+  .prep:has(.chapters) .picker h3{font-size:1rem;margin-bottom:6px}
+  .prep:has(.chapters) .three button{padding:7px 2px}
+  .prep:has(.chapters) .picktext{min-height:0;padding-top:6px}
+  .prep:has(.chapters) .picktext em{display:inline}
+  .prep:has(.chapters) .partner img,.backstory img{height:44px}
+  .prep:has(.chapters) .friend .row{padding:6px 0}
+  .prep:has(.chapters) .stand{margin:4px 0}
+  .snackbox .modalbody{padding:8px 18px 15px}
+  .snackbox .modalhead{padding:8px 22px}
+  .snackbox .mochi{height:54px;width:54px}
+  .snackbox .recipe{padding:6px 10px}
+}
+@media(max-width:710px){
+  .chapters{gap:8px}
+  .chapterpick{font-size:clamp(13px,3.7vw,17px);border-radius:18px;border-width:2px;gap:3px}
+  .chapterpick small{font-size:clamp(10px,2.68vw,13px)}
+  .chapterpick img{width:28%;height:44px}
+  .prep:has(.chapters) .hero{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .prep:has(.chapters) .hero .friend,.flavortext{grid-column:1/-1}
+  .prep:has(.chapters) .stand .figure{height:90px}
+  .prep:has(.chapters) .choose{font-size:clamp(10px,2.65vw,14px);padding:.35em 0;gap:3px;border-width:2px}
+  .prep:has(.chapters) .loadout{padding:13px;gap:9px}
+  .prep:has(.chapters) .loadout>.big{width:94%;font-size:1.1rem}
+  .backstory,.partner,.recipe{font-size:.9rem;gap:6px}
+  .backstory img,.partner img{width:40px;height:40px}
+  .partnerlist{grid-template-columns:1fr}
+  .treathead{gap:4px}.treathead>div{gap:4px}.treathead h3{font-size:.96rem}
+  .treathead .mochi{width:50px;height:50px}.treathead .stat{font-size:.8rem}
+  .stamps{gap:3px}.stamps div{font-size:.75rem}
+  .recipe{padding:7px}
+  .recipe strong{padding:3px 6px;font-size:.81rem}
+  .buffs .tag{font-size:clamp(10px,2.5vw,12px);padding:.12em .36em}
+  .clockroom.fight .arena{min-height:640px}
+  .clockroom .ring .figure{max-height:min(38vw,21vh)}
+  .clockroom .ring{padding-bottom:1vh}
+  .alarm{top:46px;gap:2px;padding:4px 8px}
+  .second .steps{flex-shrink:1}
+}
+@media(max-width:420px){.second .steps{display:none}}
+@media(max-width:370px){
+  .bar h1{font-size:1.32rem}
+  .alarm{top:39px}
+  .clockroom .ring .figure{max-height:18.5vh}
+  .command span{min-width:0}
+  .command small{font-size:11px}
+  .backstory{gap:4px}
+  .backstory img{width:32px}
+  .chapterpick small{letter-spacing:-.03em}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .clockroom.fight .arena{min-height:420px}.alarm{top:5px;font-size:12px}
+  .clockroom .ring .figure{max-height:29vh}
+}
