@@ -38,6 +38,12 @@ const Music=(()=>{
     [[41,48,57],[69,72,77,81,0,84]],[[43,50,59],[83,0,79,74,0,71]],
     [[48,55,64],[72,76,79,84,0,79]],[[48,55,64],[72,0,0,0,0,0]]
   ];
+  const clock=[
+    [[45,52,60],[76,0,72,71,72,0]],[[41,48,57],[69,0,65,69,72,0]],
+    [[38,45,53],[74,0,77,76,74,72]],[[40,47,56],[71,0,68,64,0,0]],
+    [[45,52,60],[76,0,81,79,76,0]],[[43,50,59],[74,0,71,67,0,71]],
+    [[41,48,57],[72,76,77,76,74,72]],[[40,47,56],[71,0,68,69,0,0]]
+  ];
   function tone(pitch,t,vol,length){
     const osc=ctx.createOscillator(),amp=ctx.createGain();
     osc.frequency.value=440*2**((pitch-69)/12);
@@ -50,15 +56,17 @@ const Music=(()=>{
     if(time<ctx.currentTime)time=ctx.currentTime+.04;
     if(time-ctx.currentTime>.5)return;
     const finale=theme==='belfry', bakery=theme==='bakery';
-    const dawn=theme==='dawn', tea=theme==='tea', boss=theme==='roof'||dawn||finale;
-    const tick=finale?.185:bakery?.27:dawn?.19:tea?.255:boss?.21:.29;
-    const [chord,melody]=finale||bakery?bells[bar%bells.length]:verse[(bar+(dawn?8:tea?4:0))%verse.length];
-    const key=n=>finale?n+5:bakery?n-2:dawn?n+2:tea?n+5:boss?n-3-([4,9,11].includes(n%12)?1:0):n;
+    const chase=theme==='chase',second=chase||theme==='tick';
+    const dawn=theme==='dawn', tea=theme==='tea', boss=theme==='roof'||dawn||finale||chase;
+    const tick=second?(chase?.175:.255):finale?.185:bakery?.27:dawn?.19:tea?.255:boss?.21:.29;
+    const [chord,melody]=second?clock[bar%clock.length]:finale||bakery?bells[bar%bells.length]:verse[(bar+(dawn?8:tea?4:0))%verse.length];
+    const key=n=>second?n+(chase?3:0):finale?n+5:bakery?n-2:dawn?n+2:tea?n+5:boss?n-3-([4,9,11].includes(n%12)?1:0):n;
     [0,1,2,1,2,1].forEach((j,i)=>{
       const t=time+i*tick;
       tone(key(chord[j]),t,i===0?.025:.012,1.1);
       if(melody[i])tone(key(melody[i]),t,.022,.98);
       if(boss&&i%3===0)tone(key(chord[0]-12),t,.032,.7);
+      if(second&&i%2===0)tone(key(chord[2]+24),t,.009,.12);
       if((tea||dawn||finale)&&melody[i]&&i%2===0)tone(key(melody[i])+12,t+tick*.6,.007,.9);
     });
     time+=6*tick;bar++;

@@ -2,35 +2,76 @@
 const Tower = ((D)=>{
   const {things:T,cast:C}=D, pick=a=>a[Math.floor(Math.random()*a.length)];
   const cap=(n,m)=>Math.max(0,Math.min(m,n));
-  const profile=()=>({version:3,legacy:0,legacy20:0,heroes:[],open:[...D.starters],seen:[],beats:{},runs:0,wins:0,high:0,sound:true,run:null});
-  const effect=(r,k)=>[r.armor,...r.traits].reduce((n,id)=>n+(T[id]?.[k]||0),0);
+  const B=D.second;
+  const profile=()=>({version:4,legacy:0,legacy20:0,heroes:[],open:[...D.starters],seen:[],beats:{},runs:0,wins:0,high:0,sound:true,run:null,
+    second:{earned:0,marks:{},pantry:{},runs:0,high:0,wins:0}});
+  const effect=(r,k)=>[r.armor,...r.traits].reduce((n,id)=>n+(T[id]?.[k]||0),r.flavor==='special'?B.recipes[r.hero].effects[k]||0:0);
+  // The wallet is derived from permanent purchases, never from a run's coins.
+  const balance=s=>s.second.earned-Object.values(s.second.pantry).reduce((sum,p)=>sum+p.owned.reduce((n,id)=>n+B.prices[id],0),0);
+  function feed(s,hero,id){
+    if(!s.wins||!s.open.includes(hero)||!Object.hasOwn(B.prices,id))return false;
+    const plate=s.second.pantry[hero]||{owned:[],active:null};
+    if(!plate.owned.includes(id)){
+      if(balance(s)<B.prices[id])return false;
+      plate.owned.push(id);
+    }
+    if(id!=='bun')plate.active=id;
+    s.second.pantry[hero]=plate;
+    return true;
+  }
+  function initial(s,hero,chapter){
+    const c=C[hero],plate=chapter===2?s.second.pantry[hero]:null;
+    return {hp:c.hp+(plate?.owned.includes('bun')?8:0),atk:c.atk+(plate?.active==='power'?1:0),flavor:plate?.active||null};
+  }
+  function points(r,room){
+    const tier=Math.ceil(r.floor/10);
+    return tier*(r.chapter===2?2:1)*(room.boss?5:room.elite?2:1);
+  }
+  function award(s,r){
+    const first=r.chapter===1&&r.floor===D.last&&!s.heroes.includes(r.hero);
+    if(!s.wins&&!first)return;
+    const b=s.second;
+    if(first)r.badge=B.awards.first;
+    if(r.chapter===2&&r.room.boss&&r.floor>(b.marks[r.hero]||0)){
+      b.marks[r.hero]=r.floor;r.badge=B.awards[r.floor];
+    }
+    r.prize=s.wins?points(r,r.room):0;
+    b.earned+=r.prize+r.badge;r.snackTotal+=r.prize+r.badge;
+  }
   const heal=(r,n)=>r.hp=cap(r.hp+n,r.max);
   const charge=(r,n)=>r.energy=cap(r.energy+n,5);
   const coat=(r,n)=>{if(n>0) r.e.syrup+=n+effect(r,'sticky')};
-  function start(s,hero,weapon,item,hard=false){
-    const c=C[hero]; s.runs++;
-    s.run={hero,weapon,hard:!!((s.wins||s.legacy||s.legacy20||s.beats.fox)&&hard),armor:null,hp:c.hp,max:c.hp,atk:c.atk,energy:0,floor:0,
-      items:[item],traits:[c.trait],skills:[c.skill],spent:0,earned:0,coins:0,joins:[],kills:0,history:[]};
+  function start(s,hero,weapon,item,hard=false,chapter=1,buddy=null){
+    if(![1,2].includes(chapter)||chapter===2&&(!s.wins||!s.open.includes(hero)))return false;
+    if(chapter===1)buddy=null;
+    if(buddy!==null&&(buddy===hero||!s.open.includes(buddy)))return false;
+    const c=C[hero],{hp,atk,flavor}=initial(s,hero,chapter);
+    s.runs++;if(chapter===2)s.second.runs++;
+    s.run={hero,weapon,chapter,buddy,flavor,snackTotal:0,hard:!!(chapter===1&&(s.wins||s.legacy||s.legacy20||s.beats.fox)&&hard),armor:null,hp,max:hp,atk,energy:0,floor:0,
+      items:[item],traits:[c.trait],skills:buddy?[c.skill,C[buddy].skill]:[c.skill],spent:0,earned:0,coins:0,joins:[],kills:0,history:[]};
     next(s);
+    return true;
   }
   function route(r,except){
-    const group=r.floor>20?D.summit:r.floor>10?D.upper:Object.keys(C).filter(id=>id!=='origin'&&!D.summit.includes(id)&&!D.upper.includes(id)&&!Object.values(D.bosses).includes(id));
+    const group=r.chapter===2?B.groups[Math.floor((r.floor-1)/10)]:r.floor>20?D.summit:r.floor>10?D.upper:B.original.filter(id=>id!=='origin'&&!D.summit.includes(id)&&!D.upper.includes(id)&&!Object.values(D.bosses).includes(id));
     const enemies=group.filter(id=>id!==except&&id!==r.room?.id);
     return {id:pick(enemies),focus:pick(Object.keys(D.drops))};
   }
   function next(s){
-    let r=s.run;if(r.floor>=D.last)return;
+    const r=s.run;if(r.floor>=(r.chapter===2?B:D).last)return;
     r.floor++; r.phase='route';r.loot=null;r.join=null;r.e=null;
-    s.high=Math.max(s.high,r.floor);
+    const back=r.chapter===2,record=back?s.second:s,boss=(back?B:D).bosses[r.floor];
+    record.high=Math.max(record.high,r.floor);
+    r.badge=r.prize=0;
     let a=route(r),b=route(r,a.id);
     if(a.focus===b.focus)b.focus=pick(Object.keys(D.drops).filter(k=>k!==a.focus));
     if([4,8,14,18,24,28].includes(r.floor))b.elite=true;
-    else if(r.floor%10===9)b={event:r.floor===9?'picnic':r.floor===19?'morning':'dinner'};
+    else if(r.floor%10===9)b={event:r.floor===9?'picnic':r.floor===19?'morning':back?'cafe':'dinner'};
     else if([3,6,13,16,23,26].includes(r.floor)||Math.random()<.14)
-      b={event:pick(r.floor>20?['stars','dough','shop']:r.floor>10?['kettle','bell','shop']:['bath','bakery','shop'])};
+      b={event:back?(r.floor===3?'cart':pick(['cart','clock','shop'])):pick(r.floor>20?['stars','dough','shop']:r.floor>10?['kettle','bell','shop']:['bath','bakery','shop'])};
     r.store=null;r.rerolls=0;
     r.options=[a,b];
-    if(D.bosses[r.floor]) enter(s,{id:D.bosses[r.floor],boss:true});
+    if(boss) enter(s,{id:boss,boss:true});
     else if(r.floor===1) enter(s,a);
   }
   function enter(s,opt){
@@ -38,10 +79,12 @@ const Tower = ((D)=>{
     if(opt.event){r.phase='event';r.room=opt;return}
     const f=r.floor,c=C[opt.id];
     const ordinary=15+7*f+c.bulk+(opt.elite?14:0)+(f>10?8:0);
-    const hp=Math.round((opt.boss?(f===10?184:f===20?388:570):ordinary)*(r.hard?1.2:1));
+    const hp=r.chapter===2?(opt.boss?({10:235,20:460,30:790})[f]:Math.round(ordinary*1.16)):
+      Math.round((opt.boss?(f===10?184:f===20?388:570):ordinary)*(r.hard?1.2:1));
     r.boost=0;r.cover=0;r.prep=0;r.previous=null;r.rescued=false;
     r.phase='fight';r.energy=cap(effect(r,'start'),5);r.room=opt;
     r.e={id:c.id,hp,max:hp,syrup:0,shield:0,turn:1,step:0,bonus:0,rage:false};
+    r.spark=cap(effect(r,'fizz'),3);r.cloud=0;
     if(c.id==='fox')r.e.lights=9;
     if(c.id==='seraph')r.e.chimes=[];
     coat(r,effect(r,'coat')); if(!s.seen.includes(c.id))s.seen.push(c.id);
@@ -49,20 +92,25 @@ const Tower = ((D)=>{
   }
   function intent(r){
     const e=r.e;
-    const list=e.chimes&&e.turn>6?
+    const list=e.id==='toge'&&e.turn>6?
+      [['お皿を抱えて',1.02],['いちごをかばう',1.12],['三時をぬすむ',2,'clock']]:
+      e.chimes&&e.turn>6?
       [['ひときわ高く',1.12],['みんなの足音',1],['おやつの大合唱',1.85,'peal'],['食器の行進',1],['空いっぱいの拍手',1.2],['おやつの大合唱',1.85,'peal']]:
       e.id==='fox'&&e.turn>5?
       [['朝の鐘',1.12],['おすそ分け',.75,'drain'],['湯気の向こう',0,'guard'],['狐の嫁入り',1.3],['九灯の大宴会',0,'festival']]:
       e.rage?[['大噴火グラタン',1.85],['おかわり準備',0,'power'],['熱々おたま',1.15],['あつっ',0,'guard']]:C[e.id].pattern;
     const [name,factor,extra]=list[e.step%list.length];
-    const pressure=Math.max(0,e.turn-(e.chimes?11:e.id==='fox'?9:7))*2;
-    const base=(r.floor<=10?4+r.floor+Math.floor(r.floor/5):17+Math.floor((r.floor-10)*.8))+e.bonus+pressure+(r.room.elite?2:0)+(r.hard?2:0);
+    const cues=B.cues[e.id];
+    const pressure=Math.max(0,e.turn-(e.chimes||e.id==='toge'?11:e.id==='fox'||e.id==='chrono'?9:7))*2;
+    const base=(r.floor<=10?4+r.floor+Math.floor(r.floor/5):17+Math.floor((r.floor-10)*.8))+e.bonus+pressure+(r.room.elite?2:0)+(r.hard||r.chapter===2?2:0);
     if(extra==='festival')return {name:e.lights?name:'灯りが消えた！',damage:e.lights*6,info:e.lights?'':'反動 30',festival:true};
     const damage=Math.round(factor*base);
+    const timing=cues?{cue:cues[Math.floor(e.step/3)%cues.length],due:3-e.step%3}:{};
+    if(extra==='clock')return {name,damage,info:'合図で阻止',clock:true,...timing};
     if(extra==='peal')return {name,damage,peal:true,info:'三つの鐘で阻止'};
     const amount=({guard:4+r.floor,heal:3+Math.floor(r.floor/2),power:2,drain:1})[extra];
     const info=extra?({guard:'次の盾＋',heal:'回復',power:'ちから＋',drain:'のび－'})[extra]+amount:'';
-    return {name,damage,extra,amount,info,eruption:e.rage&&e.step%list.length===0};
+    return {name,damage,extra,amount,info,eruption:e.rage&&e.step%list.length===0,...timing};
   }
   function strength(r){
     return r.atk+effect(r,'strength')+(r.hp*2<=r.max?effect(r,'low'):0)+(r.coins>=5?effect(r,'purse'):0)+(r.phase==='fight'?(r.boost||0)+(r.prep||0)+(r.e.turn<=3?effect(r,'rush'):0):0);
@@ -83,11 +131,18 @@ const Tower = ((D)=>{
       syrup=(t.syrup||0)+effect(r,'drizzle')+(w.drizzle||0);recover=(t.heal||0)+effect(r,'nurse');energy=r.energy===5?-5+effect(r,'return'):-t.cost;
       if(r.energy===5){bonus=a+5+effect(r,'nova');recover+=effect(r,'rekindle')}
     }
-    block+=(r.cover||0)+(r.e.turn>=4?effect(r,'late'):0);
+    block+=(r.cover||0)+(r.cloud||0)+(r.e.turn>=4?effect(r,'late'):0);
     const reflect=effect(r,'counter'),kind=id==='hit'||id==='guard'?id:'skill';
     const chain=(kind==='skill'&&r.previous==='hit'||kind==='hit'&&r.previous==='skill')?effect(r,'chain'):0;
     const chord=r.e.chimes?.length===2&&new Set([...r.e.chimes,kind]).size===3;
-    return {power,hits,bonus,kind,chain,chord,total:power*hits+bonus+chain,energy,syrup,block,recover,reflect};
+    const spark=kind==='hit'?Math.min(3-r.spark,effect(r,'spark')+(w.spark||0)):0;
+    const zap=kind==='skill'?r.spark*8:0;
+    const cloud=kind==='guard'?effect(r,'soft'):kind==='skill'?effect(r,'cushion')+(t.cloud||0):0;
+    const m=B.cues[r.e.id]?intent(r):null;
+    const stopped=m?.clock&&m.cue===kind?B.backlash[r.e.id]:0;
+    const total=power*hits+bonus+chain;
+    return {power,hits,bonus,kind,chain,chord,total,energy,syrup,block,recover,reflect,spark,zap,cloud,stopped,
+      direct:Math.max(0,total-r.e.shield)+zap+stopped+(chord?36:0)};
   }
   function use(r,i){
     const t=T[r.items[i]];
@@ -104,13 +159,14 @@ const Tower = ((D)=>{
     const r=s.run,e=r.e;
     if(r.phase!=='fight'||(!['hit','guard'].includes(id)&&(!r.skills.includes(id)||r.energy<T[id].cost)))return;
     const q=forecast(r,id),m=intent(r),old=e.hp;
-    const cancel=m.eruption&&q.bonus>0||q.chord;
+    const cancel=m.eruption&&q.bonus>0||q.chord||q.stopped;
     charge(r,q.energy);heal(r,q.recover);
     r.previous=q.kind;
     r.prep=id==='guard'?effect(r,'prep'):q.kind==='skill'?effect(r,'inspire'):0;
-    r.cover=0;
+    r.cover=0;r.cloud=q.cloud;r.spark=q.kind==='skill'?0:r.spark+q.spark;
     for(let i=0;i<q.hits;i++){strike(e,q.power);coat(r,q.syrup)}
     strike(e,q.bonus+q.chain);e.shield=0;
+    if(q.zap||q.stopped)strike(e,q.zap+q.stopped);
     if(m.festival&&!e.lights)strike(e,30);
     if(e.chimes){
       e.chimes.push(q.kind);
@@ -122,7 +178,11 @@ const Tower = ((D)=>{
     const hit=old-e.hp;let taken=0,perfect=false,counter=0;
     const note=[({hit:'たたく',guard:'まもる'})[id]||T[id].name];
     if(q.bonus)note.push('のびきり！');if(hit)note.push(hit+'ダメージ'+(tick?'（みつ'+tick+'）':''));
-    if(q.chord)note.unshift('三つの鐘！ 大合唱を止めて反動36');
+    if(q.spark)note.push('ぱちぱち＋'+q.spark);
+    if(q.zap)note.push('うち ぱちぱち'+q.zap);
+    if(q.cloud)note.push('次にわたあめ'+q.cloud);
+    if(q.stopped)note.unshift('ぴったり三時！ 大技を止めて反動'+q.stopped);
+    else if(q.chord)note.unshift('三つの鐘！ 大合唱を止めて反動36');
     else if(cancel)note.push('大噴火を止めた！');
     if(q.chain)note.push('交互ボーナス＋'+q.chain);
     if(m.festival&&!e.lights)note.push('九灯消灯！ 反動30');
@@ -141,6 +201,7 @@ const Tower = ((D)=>{
       }
     }
     e.turn++;e.step++;
+    if(e.id==='toge'&&e.turn===7&&e.hp>0)note.unshift('「いちごは渡さない！」ここから毎手攻撃');
     if(e.chimes&&e.turn===7&&e.hp>0)note.unshift('下の階から足音が！ 鐘は二番へ');
     if(e.id==='fox'){
       const out=q.bonus?4:q.kind==='skill'?3:perfect?2:1;
@@ -154,7 +215,7 @@ const Tower = ((D)=>{
     return {hit,taken,perfect,counter,chord:q.chord,bonus:q.bonus,note:note.join('　')};
   }
   function roll(r,focus){
-    const pool=Object.values(D.drops).flat().concat(r.floor>10?D.extras:[],r.floor>20?D.finalDrops:[]).filter(id=>![r.armor,r.weapon,...r.skills,...r.traits].includes(id));
+    const pool=Object.values(D.drops).flat().concat(r.floor>10?D.extras:[],r.floor>20?D.finalDrops:[],r.chapter===2?B.drops:[]).filter(id=>![r.armor,r.weapon,...r.skills,...r.traits].includes(id));
     const choices=[],prior=r.loot||[];
     for(let i=0;i<3;i++){
       const featured=pool.filter(id=>i===0?T[id].kind===focus:!choices.some(x=>T[x].kind===T[id].kind));
@@ -171,7 +232,12 @@ const Tower = ((D)=>{
     r.money=(r.room.boss?5:r.room.elite?4:2)+effect(r,'cash');
     earn(r,r.money);
     if(r.room.elite)r.atk++;
-    if(r.floor===D.last){
+    award(s,r);
+    if(r.floor===(r.chapter===2?B:D).last){
+      if(r.chapter===2){
+        s.second.wins++;r.phase='won';r.dessert='いちごプリン';
+        return;
+      }
       s.wins++;if(r.hard)s.hardWins=(s.hardWins||0)+1;
       if(!s.heroes.includes(r.hero))s.heroes.push(r.hero);
       s.lastHero=r.hero;
@@ -238,6 +304,6 @@ const Tower = ((D)=>{
     if(!q||r.coins<(q.cost||0)||r.hp<=(q.pay||0))return;
     pay(r,q.cost||0);grant(r,q);next(s);
   }
-  return {profile,start,enter,act,use,next,intent,forecast,effect,strength,take,reroll,visit,price,buy,lunch};
+  return {profile,start,enter,act,use,next,intent,forecast,effect,strength,take,reroll,visit,price,buy,lunch,initial,feed,balance,points};
 })(typeof module==='undefined'?TowerData:require('./data.js'));
 if(typeof module!=='undefined')module.exports=Tower;

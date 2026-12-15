@@ -226,7 +226,8 @@ const TowerData = (() => {
     picnic:{name:'夜ふかし食堂',icon:'milk',hint:'10階前の腹ごしらえ',line:'「本日のおすすめは、明日の朝ごはんです」',options:[
       ['大盛り朝ごはん','体力を35回復。',{cost:6,heal:35}],['おやつを包んでもらう','しゅわしゅわ水を1本入手。',{goods:['soda']}],['特製お弁当','体力を15回復。すっぱい顔のもとと非常用こたつを入手。',{cost:12,heal:15,goods:['plum','blanket']}]]}
   };
-  return {cast,things,events, starters:['plain','box','pudding'], weapons:['toast','fork','spoon'], supplies:['milk','soda','jam'],
+  const second=(typeof module==='undefined'?secondChapter:require('./second.js'))({cast,add,friend,events});
+  return {cast,things,events,second, starters:['plain','box','pudding'], weapons:['toast','fork','spoon'], supplies:['milk','soda','jam'],
     drops:{武器:['pan','whisk','pen','ladle','baguette'],防具:['pillow','scarf','towel','lid','shell','apron'],道具:['milk','jam','soda','plum','blanket','cake'],特性:['gum','rebound','honey','heal','steel','breathe','double','sip','sweet','tip','spiral','orbit','jelly','frost','moss'],技:['puff','wall','pour','nap','fry','sprout','ice','bite','noise','bloom','leave','shellRoll']},
     upper,lunch,counter, extras:['skewer','kettle','mitt','band','char','fold','picnicRice','ash','shade','fortune','steam','ink','dolls','glint','embers','eclipse','leaves'],
     summit,charms,finalDrops:['rolling','oven','feathers','flour','vow','kiln','flex','goo','stretch','ripple','wing','whisking','march','fire','pose','puddle','noodle','splash'],
