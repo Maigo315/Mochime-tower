@@ -1,0 +1,243 @@
+'use strict';
+const Tower = ((D)=>{
+  const {things:T,cast:C}=D, pick=a=>a[Math.floor(Math.random()*a.length)];
+  const cap=(n,m)=>Math.max(0,Math.min(m,n));
+  const profile=()=>({version:3,legacy:0,legacy20:0,heroes:[],open:[...D.starters],seen:[],beats:{},runs:0,wins:0,high:0,sound:true,run:null});
+  const effect=(r,k)=>[r.armor,...r.traits].reduce((n,id)=>n+(T[id]?.[k]||0),0);
+  const heal=(r,n)=>r.hp=cap(r.hp+n,r.max);
+  const charge=(r,n)=>r.energy=cap(r.energy+n,5);
+  const coat=(r,n)=>{if(n>0) r.e.syrup+=n+effect(r,'sticky')};
+  function start(s,hero,weapon,item,hard=false){
+    const c=C[hero]; s.runs++;
+    s.run={hero,weapon,hard:!!((s.wins||s.legacy||s.legacy20||s.beats.fox)&&hard),armor:null,hp:c.hp,max:c.hp,atk:c.atk,energy:0,floor:0,
+      items:[item],traits:[c.trait],skills:[c.skill],spent:0,earned:0,coins:0,joins:[],kills:0,history:[]};
+    next(s);
+  }
+  function route(r,except){
+    const group=r.floor>20?D.summit:r.floor>10?D.upper:Object.keys(C).filter(id=>id!=='origin'&&!D.summit.includes(id)&&!D.upper.includes(id)&&!Object.values(D.bosses).includes(id));
+    const enemies=group.filter(id=>id!==except&&id!==r.room?.id);
+    return {id:pick(enemies),focus:pick(Object.keys(D.drops))};
+  }
+  function next(s){
+    let r=s.run;if(r.floor>=D.last)return;
+    r.floor++; r.phase='route';r.loot=null;r.join=null;r.e=null;
+    s.high=Math.max(s.high,r.floor);
+    let a=route(r),b=route(r,a.id);
+    if(a.focus===b.focus)b.focus=pick(Object.keys(D.drops).filter(k=>k!==a.focus));
+    if([4,8,14,18,24,28].includes(r.floor))b.elite=true;
+    else if(r.floor%10===9)b={event:r.floor===9?'picnic':r.floor===19?'morning':'dinner'};
+    else if([3,6,13,16,23,26].includes(r.floor)||Math.random()<.14)
+      b={event:pick(r.floor>20?['stars','dough','shop']:r.floor>10?['kettle','bell','shop']:['bath','bakery','shop'])};
+    r.store=null;r.rerolls=0;
+    r.options=[a,b];
+    if(D.bosses[r.floor]) enter(s,{id:D.bosses[r.floor],boss:true});
+    else if(r.floor===1) enter(s,a);
+  }
+  function enter(s,opt){
+    const r=s.run;
+    if(opt.event){r.phase='event';r.room=opt;return}
+    const f=r.floor,c=C[opt.id];
+    const ordinary=15+7*f+c.bulk+(opt.elite?14:0)+(f>10?8:0);
+    const hp=Math.round((opt.boss?(f===10?184:f===20?388:570):ordinary)*(r.hard?1.2:1));
+    r.boost=0;r.cover=0;r.prep=0;r.previous=null;r.rescued=false;
+    r.phase='fight';r.energy=cap(effect(r,'start'),5);r.room=opt;
+    r.e={id:c.id,hp,max:hp,syrup:0,shield:0,turn:1,step:0,bonus:0,rage:false};
+    if(c.id==='fox')r.e.lights=9;
+    if(c.id==='seraph')r.e.chimes=[];
+    coat(r,effect(r,'coat')); if(!s.seen.includes(c.id))s.seen.push(c.id);
+    r.history=[c.quote];
+  }
+  function intent(r){
+    const e=r.e;
+    const list=e.chimes&&e.turn>6?
+      [['ひときわ高く',1.12],['みんなの足音',1],['おやつの大合唱',1.85,'peal'],['食器の行進',1],['空いっぱいの拍手',1.2],['おやつの大合唱',1.85,'peal']]:
+      e.id==='fox'&&e.turn>5?
+      [['朝の鐘',1.12],['おすそ分け',.75,'drain'],['湯気の向こう',0,'guard'],['狐の嫁入り',1.3],['九灯の大宴会',0,'festival']]:
+      e.rage?[['大噴火グラタン',1.85],['おかわり準備',0,'power'],['熱々おたま',1.15],['あつっ',0,'guard']]:C[e.id].pattern;
+    const [name,factor,extra]=list[e.step%list.length];
+    const pressure=Math.max(0,e.turn-(e.chimes?11:e.id==='fox'?9:7))*2;
+    const base=(r.floor<=10?4+r.floor+Math.floor(r.floor/5):17+Math.floor((r.floor-10)*.8))+e.bonus+pressure+(r.room.elite?2:0)+(r.hard?2:0);
+    if(extra==='festival')return {name:e.lights?name:'灯りが消えた！',damage:e.lights*6,info:e.lights?'':'反動 30',festival:true};
+    const damage=Math.round(factor*base);
+    if(extra==='peal')return {name,damage,peal:true,info:'三つの鐘で阻止'};
+    const amount=({guard:4+r.floor,heal:3+Math.floor(r.floor/2),power:2,drain:1})[extra];
+    const info=extra?({guard:'次の盾＋',heal:'回復',power:'ちから＋',drain:'のび－'})[extra]+amount:'';
+    return {name,damage,extra,amount,info,eruption:e.rage&&e.step%list.length===0};
+  }
+  function strength(r){
+    return r.atk+effect(r,'strength')+(r.hp*2<=r.max?effect(r,'low'):0)+(r.coins>=5?effect(r,'purse'):0)+(r.phase==='fight'?(r.boost||0)+(r.prep||0)+(r.e.turn<=3?effect(r,'rush'):0):0);
+  }
+  function forecast(r,id){
+    const w=T[r.weapon], t=T[id],a=strength(r);
+    let hits=1,power=0,energy=0,syrup=0,block=effect(r,'ward'),recover=0,bonus=0;
+    if(id==='hit'){
+      hits=w.hits||1; power=Math.ceil(a/hits)+(w.power||0)+effect(r,'perHit');
+      hits+=effect(r,'repeat');
+      block+=hits*((w.wrap||0)+effect(r,'wrap'));
+      syrup=(w.syrup||0)+effect(r,'syrup');energy=1+(w.gain||0);
+    }else if(id==='guard'){
+      block+=10+(r.floor>10?4:0)+Math.floor(r.floor/3)+(w.block||0)+effect(r,'block');energy=2;syrup=effect(r,'glaze');
+    }else{
+      power=a*t.mul+effect(r,'skill')+(w.skill||0)+(t.burst||0)*r.e.syrup+(t.wealth?Math.floor(r.coins*t.wealth/2):0)+(t.stock||0)*r.items.length+(r.hp*2<=r.max?t.lowHit||0:0);
+      block+=(t.guard||0)+effect(r,'skillGuard');
+      syrup=(t.syrup||0)+effect(r,'drizzle')+(w.drizzle||0);recover=(t.heal||0)+effect(r,'nurse');energy=r.energy===5?-5+effect(r,'return'):-t.cost;
+      if(r.energy===5){bonus=a+5+effect(r,'nova');recover+=effect(r,'rekindle')}
+    }
+    block+=(r.cover||0)+(r.e.turn>=4?effect(r,'late'):0);
+    const reflect=effect(r,'counter'),kind=id==='hit'||id==='guard'?id:'skill';
+    const chain=(kind==='skill'&&r.previous==='hit'||kind==='hit'&&r.previous==='skill')?effect(r,'chain'):0;
+    const chord=r.e.chimes?.length===2&&new Set([...r.e.chimes,kind]).size===3;
+    return {power,hits,bonus,kind,chain,chord,total:power*hits+bonus+chain,energy,syrup,block,recover,reflect};
+  }
+  function use(r,i){
+    const t=T[r.items[i]];
+    if(!t||r.phase!=='fight'||(t.heal&&!t.size&&r.hp>=r.max)||(t.charge&&r.energy>=5))return false;
+    r.boost+=t.buff||0;r.cover+=t.cover||0;r.max+=t.size||0;
+    if(t.heal)heal(r,t.heal);if(t.syrup)coat(r,t.syrup);if(t.charge)charge(r,t.charge);
+    r.items.splice(i,1);r.history.push(t.name+'を使った。');return true;
+  }
+  function strike(e,n){
+    const stopped=Math.min(e.shield,n);e.shield-=stopped;e.hp=Math.max(0,e.hp-n+stopped);
+    return n-stopped;
+  }
+  function act(s,id){
+    const r=s.run,e=r.e;
+    if(r.phase!=='fight'||(!['hit','guard'].includes(id)&&(!r.skills.includes(id)||r.energy<T[id].cost)))return;
+    const q=forecast(r,id),m=intent(r),old=e.hp;
+    const cancel=m.eruption&&q.bonus>0||q.chord;
+    charge(r,q.energy);heal(r,q.recover);
+    r.previous=q.kind;
+    r.prep=id==='guard'?effect(r,'prep'):q.kind==='skill'?effect(r,'inspire'):0;
+    r.cover=0;
+    for(let i=0;i<q.hits;i++){strike(e,q.power);coat(r,q.syrup)}
+    strike(e,q.bonus+q.chain);e.shield=0;
+    if(m.festival&&!e.lights)strike(e,30);
+    if(e.chimes){
+      e.chimes.push(q.kind);
+      if(q.chord)strike(e,36);
+      if(m.peal)e.chimes=[];
+    }
+    if(e.syrup)heal(r,effect(r,'sip'));
+    const tick=Math.min(e.hp,e.syrup);e.hp-=tick;e.syrup=Math.max(0,e.syrup-1);
+    const hit=old-e.hp;let taken=0,perfect=false,counter=0;
+    const note=[({hit:'たたく',guard:'まもる'})[id]||T[id].name];
+    if(q.bonus)note.push('のびきり！');if(hit)note.push(hit+'ダメージ'+(tick?'（みつ'+tick+'）':''));
+    if(q.chord)note.unshift('三つの鐘！ 大合唱を止めて反動36');
+    else if(cancel)note.push('大噴火を止めた！');
+    if(q.chain)note.push('交互ボーナス＋'+q.chain);
+    if(m.festival&&!e.lights)note.push('九灯消灯！ 反動30');
+    if(e.hp>0&&!cancel){
+      taken=Math.max(0,m.damage-q.block);r.hp=Math.max(0,r.hp-taken);
+      if(m.damage&&!taken){perfect=true;charge(r,1);counter=q.reflect;strike(e,counter);note.push('ぴたり防御！ のび＋1'+(counter?'・反射'+counter:''))}
+      if(perfect)r.prep+=effect(r,'luck');
+      if(!r.hp&&effect(r,'life')&&!r.rescued){r.rescued=true;r.hp=1;note.push('中からもう一人！')}
+      if(taken){charge(r,effect(r,'pain'));note.push(taken+'受けた')}
+      if(e.hp>0&&m.extra){
+        if(m.extra==='guard')e.shield=m.amount;
+        if(m.extra==='power')e.bonus+=m.amount;
+        if(m.extra==='heal')e.hp=cap(e.hp+m.amount,e.max);
+        if(m.extra==='drain'&&taken)charge(r,-1);
+        if(m.extra!=='drain'||taken)note.push('相手の'+m.name+'・'+m.info);
+      }
+    }
+    e.turn++;e.step++;
+    if(e.chimes&&e.turn===7&&e.hp>0)note.unshift('下の階から足音が！ 鐘は二番へ');
+    if(e.id==='fox'){
+      const out=q.bonus?4:q.kind==='skill'?3:perfect?2:1;
+      e.lights=m.festival?9:Math.max(0,e.lights-out);
+      if(m.festival&&e.turn===6)note.push('朝の鐘が鳴った！ 後半の舞へ');
+    }
+    if(e.id==='king'&&!e.rage&&e.hp>0&&e.hp<=e.max/2){e.rage=true;e.step=0;note.push('本気の火加減だ！')}
+    r.history.push(note.join('　'));
+    if(e.hp<=0)victory(s);
+    else if(r.hp<=0)r.phase='lost';
+    return {hit,taken,perfect,counter,chord:q.chord,bonus:q.bonus,note:note.join('　')};
+  }
+  function roll(r,focus){
+    const pool=Object.values(D.drops).flat().concat(r.floor>10?D.extras:[],r.floor>20?D.finalDrops:[]).filter(id=>![r.armor,r.weapon,...r.skills,...r.traits].includes(id));
+    const choices=[],prior=r.loot||[];
+    for(let i=0;i<3;i++){
+      const featured=pool.filter(id=>i===0?T[id].kind===focus:!choices.some(x=>T[x].kind===T[id].kind));
+      const fresh=featured.filter(id=>!prior.includes(id));
+      const id=pick(fresh.length?fresh:featured.length?featured:pool); choices.push(id);pool.splice(pool.indexOf(id),1);
+    }
+    r.loot=choices;
+  }
+  function victory(s){
+    const r=s.run,id=r.e.id;r.kills++;s.beats[id]=(s.beats[id]||0)+1;
+    if(!s.open.includes(id)&&(Math.random()<(r.room.boss?0.6:0.35)||s.beats[id]>=3)){
+      s.open.push(id);r.joins.push(id);r.join=id;
+    }
+    r.money=(r.room.boss?5:r.room.elite?4:2)+effect(r,'cash');
+    earn(r,r.money);
+    if(r.room.elite)r.atk++;
+    if(r.floor===D.last){
+      s.wins++;if(r.hard)s.hardWins=(s.hardWins||0)+1;
+      if(!s.heroes.includes(r.hero))s.heroes.push(r.hero);
+      s.lastHero=r.hero;
+      if(!s.open.includes('origin')){s.open.push('origin');r.joins.push('origin')}
+      r.phase='won';
+      r.dessert=pick(['雲のわたあめ','惑星サイズの白玉','てっぺんだけのメロンパン','星くず入りの牛乳寒天']);
+      // Keep one souvenir per hero. Use this run's new friends when available.
+      s.photos??={};
+      const guests=[...new Set(['king','origin','seraph','fox',...r.joins.slice().reverse(),'angel','dragon','ten'])].filter(x=>x!==r.hero).slice(0,6);
+      s.photos[r.hero]={guests,dessert:r.dessert,hard:r.hard};
+      return;
+    }
+    if(r.room.boss){
+      r.phase='lunch';r.max+=r.floor===20?20:18;r.hp=r.max;r.atk+=2;
+      return;
+    }
+    r.store={daily:pick(D.drops.道具),sold:false};
+    const was=r.hp;heal(r,5+effect(r,'after'));r.regen=r.hp-was;
+    r.phase='reward';roll(r,r.room.focus);
+  }
+  function equip(r,id){
+    switch(T[id].kind){
+      case '武器':r.weapon=id;break;
+      case '防具':r.armor=id;break;
+      case '特性':r.traits.push(id);break;
+      case '技':r.skills.push(id);break;
+      case '道具':r.items.push(id);break;
+    }
+  }
+  function lunch(s,id){
+    const r=s.run;
+    if(r.phase!=='lunch'||!(r.floor===20?D.charms:D.lunch).includes(id))return;
+    r.traits.push(id);next(s);
+  }
+  function take(s,id){
+    let r=s.run;if(r.phase!=='reward')return;
+    if(id==='snack')heal(r,7);
+    else if(r.loot.includes(id))equip(r,id);else return;
+    next(s);
+  }
+  function earn(r,n){r.coins+=n;r.earned=(r.earned||0)+n}
+  function pay(r,n){
+    if(r.coins<n)return false;
+    r.coins-=n;r.spent=(r.spent||0)+n;return true;
+  }
+  const price=r=>4+3*r.rerolls;
+  function reroll(r){
+    if(r.phase!=='reward'||!pay(r,price(r)))return false;
+    r.rerolls++;roll(r);return true;
+  }
+  function grant(r,q){
+    r.max+=q.size||0;r.atk+=q.atk||0;
+    heal(r,(q.heal||0)-(q.pay||0));q.goods?.forEach(id=>equip(r,id));earn(r,q.earn||0);
+  }
+  function buy(r,i){
+    const q=D.counter[i]?.[2];
+    if(!q||r.phase!=='reward'||r.store.sold||(i===0&&r.hp===r.max)||!pay(r,q.cost))return false;
+    if(i===1)equip(r,r.store.daily);else grant(r,q);
+    r.store.sold=true;return true;
+  }
+  function visit(s,i){
+    const r=s.run;if(r.phase!=='event')return;
+    const q=D.events[r.room.event].options[i]?.[2];
+    if(!q||r.coins<(q.cost||0)||r.hp<=(q.pay||0))return;
+    pay(r,q.cost||0);grant(r,q);next(s);
+  }
+  return {profile,start,enter,act,use,next,intent,forecast,effect,strength,take,reroll,visit,price,buy,lunch};
+})(typeof module==='undefined'?TowerData:require('./data.js'));
+if(typeof module!=='undefined')module.exports=Tower;
