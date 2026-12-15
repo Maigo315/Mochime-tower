@@ -43,13 +43,30 @@ const Saves=((D,G)=>{
       // A saved victory already counts towards the retroactive award.
     }
   }
+  function upgradeFourth(s){
+    if(s.version!==4)return;
+    const r=s.run,b=s.second;
+    obj(b);int(b.high,0,30);
+    // v4 already paid for toge and counted the win. Only grant the new rest.
+    if(r?.chapter===2&&r.phase==='won'){
+      requireValue(r.floor===30&&r.e?.id==='toge'&&r.e.hp===0&&r.dessert==='いちごプリン'&&b.wins&&b.marks?.[r.hero]===30);
+      int(r.max,1,2000);int(r.hp,1,r.max);int(r.atk,1,1000);
+      G.rest(r);delete r.dessert;
+    }
+    b.clears=0;s.version=5;
+  }
   function progress(s){
     const b=s.second;obj(b);obj(b.marks);obj(b.pantry);
     int(b.runs);int(b.high,0,D.second.last);int(b.wins,0,b.runs);int(b.earned,0,1e12);
+    int(b.clears,0,b.wins);
     requireValue(b.runs<=s.runs&&(!b.runs||s.wins>0));
+    const marks=Object.values(b.marks);
+    requireValue(!!b.wins===marks.some(n=>n>=30)&&!!b.clears===marks.includes(D.second.last));
+    requireValue(!b.clears||s.open.includes('archToge'));
     let guaranteed=s.heroes.length*D.second.awards.first;
     for(const [id,n] of Object.entries(b.marks)){
-      requireValue(s.open.includes(id)&&[10,20,30].includes(n)&&n<=b.high);
+      int(n,10,D.second.last);
+      requireValue(s.open.includes(id)&&Object.hasOwn(D.second.bosses,n)&&n<=b.high);
       for(let f=10;f<=n;f+=10)guaranteed+=D.second.awards[f];
     }
     for(const [id,plate] of Object.entries(b.pantry)){
@@ -70,7 +87,8 @@ const Saves=((D,G)=>{
       }
     }
     upgradeThird(s);
-    requireValue(s.version===4);int(s.legacy20);
+    upgradeFourth(s);
+    requireValue(s.version===5);int(s.legacy20);
     for(const k of ['runs','wins','legacy'])int(s[k]);
     int(s.high,0,D.last);int(s.hardWins??0);
     requireValue(typeof s.sound==='boolean'&&(!('music' in s)||typeof s.music==='boolean'));
@@ -96,10 +114,11 @@ const Saves=((D,G)=>{
     requireValue(!back||s.wins&&!r.hard&&s.second.runs&&s.second.high>=r.floor);
     requireValue(r.buddy===null||back&&s.open.includes(r.buddy)&&r.buddy!==r.hero);
     requireValue(r.flavor===null||back&&['special','power'].includes(r.flavor)&&s.second.pantry[r.hero]?.owned.includes(r.flavor));
-    int(r.spark,0,3);int(r.cloud,0,1000);int(r.snackTotal,0,10000);int(r.prize,0,30);int(r.badge,0,120);
+    int(r.spark,0,3);int(r.cloud,0,1000);int(r.snackTotal,0,10000);int(r.prize,0,back?60:30);int(r.badge,0,back?240:35);
     requireValue(r.snackTotal<=s.second.earned&&r.snackTotal>=r.prize+r.badge);
     requireValue(['fight','route','event','reward','lunch','lost','won'].includes(r.phase));
     int(r.floor,1,last);int(r.max,1,2000);int(r.hp,r.phase==='lost'?0:1,r.max);
+    if(back&&r.floor>30)requireValue(s.second.marks[r.hero]>=10*Math.floor((r.floor-1)/10));
     int(r.atk,1,1000);int(r.energy,0,5);
     for(const k of ['coins','earned','spent','kills','rerolls'])int(r[k],0,5000);
     requireValue(r.earned===r.coins+r.spent);
@@ -111,6 +130,10 @@ const Saves=((D,G)=>{
     list(r.skills,x=>thing(x,'技'),100,true);
     if(r.buddy)requireValue(r.skills.includes(D.cast[r.buddy].skill));
     list(r.traits,x=>thing(x,'特性'),100,true);
+    for(const [floor,stop] of Object.entries(D.second.stops)){
+      const chosen=stop.choices.filter(id=>r.traits.includes(id));
+      requireValue(chosen.length===Number(r.floor>Number(floor)));
+    }
     requireValue(r.skills.includes(D.cast[r.hero].skill)&&r.traits.includes(D.cast[r.hero].trait));
     list(r.joins,hero,100,true);if(r.join!=null)hero(r.join);
     list(r.history,word,300);if('dessert' in r)word(r.dessert);
@@ -128,14 +151,22 @@ const Saves=((D,G)=>{
       int(e.turn,1,1000);requireValue(typeof e.rage==='boolean');
       if(back)requireValue(!e.rage&&e.step===e.turn-1);
       if(e.id==='fox')int(e.lights,0,9);
+      if(e.id==='tree')int(e.apples,0,Math.min(e.step,3));
+      if(e.id==='silverKing'){
+        int(e.foil,0,4);int(e.exposed,0,2);
+        requireValue((e.foil===0)===(e.exposed>0)&&e.foil>=4-e.step*2);
+      }
+      if(e.id==='archToge'){
+        int(e.share,0,6);requireValue(e.step!==0||e.share===2);
+      }
       if(e.id==='seraph'){
         list(e.chimes,k=>requireValue(['hit','guard','skill'].includes(k)),2);
         requireValue(e.step===e.turn-1&&e.step%3===e.chimes.length);
       }else requireValue(e.chimes===undefined);
       if(r.phase==='fight'){requireValue(e.hp>0);for(const k of ['boost','cover','prep'])int(r[k],0,5000)}
       if(r.phase==='lost')requireValue(!r.hp);
-      if(r.phase==='lunch')requireValue([10,20].includes(r.floor)&&!e.hp);
-      if(r.phase==='won')requireValue(r.floor===last&&!e.hp&&typeof r.dessert==='string'&&(!back||s.second.wins&&s.second.marks[r.hero]===last));
+      if(r.phase==='lunch')requireValue(r.room.boss&&r.floor<last&&!e.hp&&(!back||s.second.marks[r.hero]>=r.floor));
+      if(r.phase==='won')requireValue(r.floor===last&&!e.hp&&typeof r.dessert==='string'&&(!back||s.second.clears&&s.second.marks[r.hero]===last));
       if(r.phase==='reward'){
         requireValue(!e.hp&&!r.room.boss&&r.floor<last);
         list(r.loot,x=>thing(x),3,true);requireValue(r.loot.length===3);

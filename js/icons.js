@@ -2,6 +2,9 @@
 // Small hand-drawn symbols, shared by buttons and the inventory.
 const icon=(()=>{
 const shapes={
+  apple:'<path d="M23 17Q25 8 19 4" stroke="#8c5722" fill="none" stroke-width="4"/><path d="M24 12Q26 1 40 5Q35 16 24 12" fill="#b0ed68"/><path d="M24 16C-3 4 5 47 20 43Q24 41 28 43C43 47 51 4 24 16Z" fill="#fa594c"/><path d="M13 26Q13 21 17 21" stroke="#fff5bc" fill="none" stroke-width="4"/>',
+  foil:'<path d="M4 12L30 5L43 12L38 38L10 43Z" fill="#a2c4e9" stroke="#465686"/><path d="M4 12L24 23L10 43M24 23L43 12M24 23L38 38" fill="#deedf9" stroke="#6885b4"/><path d="M9 13L29 8M25 29L24 35M21 32L28 32" stroke="#fff"/>',
+  custard:'<ellipse cx="24" cy="36" rx="22" ry="8" fill="#fff5dd"/><path d="M8 33L13 13H35L40 33C40 41 8 41 8 33Z" fill="currentColor"/><path d="M12 16C9 5 39 5 36 16Q33 17 32 24Q29 28 27 19Q17 21 12 16" fill="#ba5326"/><path d="M16 24L15 30" stroke="#fffdd6" stroke-width="4"/>',
   save:'<g transform="rotate(-6 24 24)"><path d="M8 5h25l9 9v25q0 4-4 4H9q-4 0-4-4V9q0-4 3-4Z" fill="#77bfc3"/><path fill="#fff1c4" d="M14 5h18v13H14Z"/><path stroke-width="4" d="M26 9v5"/><path fill="#fff7da" d="M12 43V26q0-3 3-3h18q3 0 3 3v17Z"/><path stroke="#b48050" d="M18 30h12m-12 6h8"/></g>',
   play:'<path fill="#fff8d2" d="M12 9Q12 3 18 6L41 20Q46 24 41 28L18 42Q12 45 12 39Z"/>',
   back:'<path d="M27 8 10 24 27 40M12 24h27" fill="none" stroke-width="6"/>',

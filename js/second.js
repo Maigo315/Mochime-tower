@@ -59,16 +59,23 @@ function secondChapter({cast,add,friend,events}){
     ['ひと巻き','こづかい＋3、体力を8回復。',{earn:3,heal:8}],['ぐるぐる巻き','体力を12払って、ちから＋2。',{pay:12,atk:2}],['振り子で昼寝','最大体力＋8、体力を30回復。',{cost:7,size:8,heal:30}]]};
   events.cafe={name:'いちごの待合室',icon:'milk',hint:'とげめの席は窓ぎわ',line:'「プリンはふたつ。ひとつは、あとで来る子のぶん」',options:[
     ['いちごのへた取り','体力を24回復。',{heal:24}],['プリンを半分こ','体力を45回復。しゅわしゅわ水を入手。',{cost:8,heal:45,goods:['soda']}],['ひみつの盛り合わせ','体力を55回復。すっぱい顔のもとと非常用こたつを入手。',{cost:15,heal:55,goods:['plum','blanket']}]]};
+  const {dish,recipes}=personalSnacks();
+  const upper=(typeof module==='undefined'?finale:require('./finale.js'))({add,friend,events},dish);
   return {
-    original, last:30, bosses:{10:'chef',20:'chrono',30:'toge'},
+    original, last:60, bosses:{10:'chef',20:'chrono',30:'toge',40:'tree',50:'silverKing',60:'archToge'},
+    health:{10:235,20:460,30:790,40:1050,50:1280,60:1800},
+    stops:upper.stops,upperDrops:upper.upperDrops,
     groups:[['riceball','burger','omurice','strawberry','gyoza','tako','shrimp'],
             ['thunder','jellyfish','moon','rabbit','snow','octo','space'],
-            ['phantom','storm','rainbow','bot','strawberry','mage','dragon']],
+            ['phantom','storm','rainbow','bot','strawberry','mage','dragon'],
+            ['bird','kit','bonsai','fairy','clover','rabbit','flower'],
+            ['icecube','parfaitCup','metal','golem','snow','jellyfish','bot'],
+            ['starlet','vampire','flame','wizard','devil','moon','strawberry']],
     drops:['pop','sugarcoat','salt','stack','ketchup','static','float','hop','seaweed','flash','bounce','tart','tower'],
     cues:{chef:['guard'],chrono:['hit','skill'],toge:['skill','hit','guard','skill']},
     backlash:{chef:20,chrono:32,toge:48},
-    prices:{bun:20,power:30,special:35},awards:{first:35,10:50,20:80,30:120},
-    recipes:personalSnacks()
+    prices:{bun:20,power:30,special:35},awards:{first:35,10:50,20:80,30:120,40:150,50:180,60:240},
+    recipes:{...recipes,...upper.dishes}
   };
 }
 if(typeof module!=='undefined')module.exports=secondChapter;
@@ -88,7 +95,7 @@ function personalSnacks(){
     const text=Object.entries(effects).map(([k,n])=>descriptions[k]+'＋'+n).join('。')+'。';
     return {name,effects,line,text};
   }
-  return {
+  const recipes={
     plain:dish('ふた葉だんご',{start:1,skill:3},'右の葉と左の葉、いっぺんに鳴らすね。'),
     box:dish('四角い角砂糖',{counter:5,block:2},'ひとつくらい、丸い角もいいよね。'),
     pudding:dish('追いカラメル',{sip:1,drizzle:3},'底のところ、すくってくれる？'),
@@ -142,4 +149,5 @@ function personalSnacks(){
     bot:dish('歯車ビスケット',{counter:6,ward:1},'オイシイ。モウイチマイ。'),
     toge:dish('いちごプリン',{counter:5,rekindle:8},'ぼくはもちめじゃないよ。……おかわり。')
   };
+  return {dish,recipes};
 }

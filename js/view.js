@@ -1,32 +1,58 @@
 'use strict';
 const G=Tower,D=TowerData,{cast:C,things:T}=D,I=icon;
 const app=document.querySelector('#app'),modal=document.querySelector('#modal'),toast=document.querySelector('#toast');
-const key=Saves.key,undoKey=key+'-previous',beforeKey=key+'-before-30',v3Key=key+'-before-second';
+const key=Saves.key,undoKey=key+'-previous',beforeKey=key+'-before-30',v3Key=key+'-before-second',v4Key=key+'-before-finale';
 const B=D.second;
 let chapter=1,buddy=null;
 let s=G.profile(),page='home',hero='plain',weapon='toast',item='milk',hard=false,saved=true,toastTimer;
 let protectedSave=false,pending=null;
+// A local file can reopen with an empty storage area. Keep a copy on this
+// history entry only, without changing the URL or creating more Back steps.
+const fileMode=location.protocol==='file:';
+let tabTimer,lastTabWrite=-Infinity;
+function rememberTab(now=false){
+  if(!fileMode||protectedSave)return;
+  clearTimeout(tabTimer);
+  const remaining=500-(performance.now()-lastTabWrite);
+  if(!now&&remaining>0){
+    tabTimer=setTimeout(()=>rememberTab(true),remaining);
+    return;
+  }
+  try{
+    history.replaceState({[key]:JSON.stringify(s)},'');
+    lastTabWrite=performance.now();
+  }catch{} // Best effort. The ordinary save and portable exports are independent.
+}
 function syncPicks(){
   hero=s.run?.hero||'plain';weapon=s.run?.pickWeapon||'toast';item=s.run?.pickItem||'milk';hard=!!s.run?.hard;
   chapter=s.run?.chapter||1;buddy=s.run?.buddy||null;
 }
 try{
-  const raw=localStorage.getItem(key);
+  let raw=localStorage.getItem(key);
+  const fromTab=raw===null&&fileMode&&performance.getEntriesByType('navigation')[0]?.type==='reload'&&
+    typeof history.state?.[key]==='string';
+  if(fromTab)raw=history.state[key];
   if(raw){
     protectedSave=true;
     s=Saves.local(raw);syncPicks();
     protectedSave=false;
-    if(JSON.parse(raw).version<4){
+    const version=JSON.parse(raw).version;
+    if(fromTab){
+      save();
+      notice('このタブの記録から再開しました');
+    }else if(version<s.version){
       try{
-        if(!localStorage.getItem(v3Key))localStorage.setItem(v3Key,raw);
+        const prior=version===4?v4Key:v3Key;
+        if(!localStorage.getItem(prior))localStorage.setItem(prior,raw);
         save();
       }catch{saved=false}
-    }
+    }else rememberTab(true);
   }
 }catch{saved=false}
 function save(){
   if(protectedSave)return;
   try{localStorage.setItem(key,JSON.stringify(s));saved=true}catch{saved=false}
+  rememberTab(!s.run||['lunch','won','lost'].includes(s.run.phase));
 }
 const sound=k=>s.sound&&Sound(k);
 const pic=(id,cls='')=>`<img class="mochi ${cls}" src="art/${C[id].image}.webp" alt="${C[id].name}" draggable="false">`;
@@ -48,12 +74,12 @@ function openBox(title,body,cls=''){
 }
 function saveSummary(state){
   const r=state.run;
-  const line=!r?'タイトル':(r.chapter===2?'第二章':'第一章')+'・'+C[r.hero].name+'・'+r.floor+'階　'+({fight:'勝負中',lunch:r.floor===20?'お守り':'お弁当',reward:'おみやげ',route:'分岐',event:'寄り道',lost:'冒険終了',won:r.chapter===2?'前編突破':'登頂'})[r.phase];
-  return `<div class="savecard"><b>${line}</b><div class="summary">${number('leaf','仲間 '+state.open.length+'種')}${number('crown','最高 '+state.high+'階')}${number('star','挑戦 '+state.runs+'回')}</div>${state.wins?'<small>第二章　最高 '+state.second.high+'階・おやつ '+G.balance(state)+' pt</small>':''}</div>`;
+  const line=!r?'タイトル':(r.chapter===2?'第二章':'第一章')+'・'+C[r.hero].name+'・'+r.floor+'階　'+({fight:'勝負中',lunch:G.stop(r.floor).name,reward:'おみやげ',route:'分岐',event:'寄り道',lost:'冒険終了',won:r.chapter===2?'完全制覇':'登頂'})[r.phase];
+  return `<div class="savecard"><b>${line}</b><div class="summary">${number('leaf','仲間 '+state.open.length+'種')}${number('crown','最高 '+state.high+'階')}${number('star','挑戦 '+state.runs+'回')}</div>${state.wins?'<small>第二章　最高 '+state.second.high+'階・制覇 '+state.second.clears+'回・おやつ '+G.balance(state)+' pt</small>':''}</div>`;
 }
 function saveMenu(){
   pending=null;
-  let undo=false,before=false,prior=false;try{undo=!!localStorage.getItem(undoKey);before=!!localStorage.getItem(beforeKey);prior=!!localStorage.getItem(v3Key)}catch{}
+  let undo=false,before=false,prior=false,early=false;try{early=!!localStorage.getItem(v4Key);undo=!!localStorage.getItem(undoKey);before=!!localStorage.getItem(beforeKey);prior=!!localStorage.getItem(v3Key)}catch{}
   openBox('セーブデータ',`${saveSummary(s)}
     <p>仲間・記録・冒険の途中経過を、別の端末やブラウザへ持ち運べます。</p>
     <div class="stack">
@@ -61,6 +87,7 @@ function saveMenu(){
       ${btn(I('bag')+'ファイルを読み込む','import','pearl')}
       <input id="savefile" type="file" accept=".json,application/json" hidden>
       ${btn('文字列で受け渡す','transfer','pearl')}
+      ${early?btn('第二章完結前の記録を見る','early','pearl'):''}
       ${prior?btn('第二章への更新前の記録を見る','prior','pearl'):''}
       ${before?btn('30階版への更新前の記録を見る','before','pearl'):''}
       ${undo?btn('読み込み前の記録に戻す','restore','pearl'):''}
@@ -121,7 +148,7 @@ function applySave(){
   }catch{
     modal.querySelector('.savehint').textContent='ブラウザに保存できないため、読み込みを中止しました。';return;
   }
-  s=pending;pending=null;protectedSave=false;saved=true;syncPicks();modal.close();page='home';draw();notice('セーブを読み込みました');
+  s=pending;pending=null;protectedSave=false;saved=true;rememberTab(true);syncPicks();modal.close();page='home';draw();notice('セーブを読み込みました');
 }
 function row(id,kind=T[id].kind){
   const t=T[id];return `<div class="row">${I(t.icon)}<div>${note(kind)}<b>${t.name}</b>${cost(id)}<small>${t.text}</small></div></div>`;
@@ -142,8 +169,8 @@ function home(){
         ${resume?btn('新しくはじめる','confirm','textbtn'):''}
       </div>
     </section>
-    <div class="trio">${(s.wins?['strawberry','plain','toge']:['dragon','plain','angel']).map((id,i)=>btn(figure(id),'pet '+id,'pet pet'+i,false,'aria-label="'+C[id].name+'をなでる"')).join('')}</div>
-    <div class="record">${number('crown',s.wins?'30階制覇 × '+s.wins:s.runs?'最高 '+s.high+'階 / 30階':'全30階')}${number('leaf',s.open.length+' / '+Object.keys(C).length)}</div>
+    <div class="trio">${(s.wins?['strawberry','plain',s.second.clears?'archToge':'toge']:['dragon','plain','angel']).map((id,i)=>btn(figure(id),'pet '+id,'pet pet'+i,false,'aria-label="'+C[id].name+'をなでる"')).join('')}</div>
+    <div class="record">${number('crown',s.second.clears?'第二章制覇 × '+s.second.clears:s.wins?'30階制覇 × '+s.wins:s.runs?'最高 '+s.high+'階 / 30階':'全30階')}${number('leaf',s.open.length+' / '+Object.keys(C).length)}</div>
     ${!saved?'<p class="nosave">このブラウザでは保存できません</p>':''}`;
 }
 function stats(c){return `<div class="stats">${number('heart','体力 '+c.hp)}${number('star','ちから '+c.atk)}</div>`}
@@ -164,7 +191,7 @@ function setup(){
   return `<div class="stage prep">
     <header class="bar">${round('back','home','タイトルへ')}<h1>冒険のしたく</h1><div>${round('help','help','あそびかた')}${volume()}</div></header>
     ${s.wins?`<nav class="chapters" aria-label="章を選ぶ">
-      ${[1,2].map(n=>btn(pic(n===1?'seraph':'toge')+'<span><small>'+(n===1?'第一章　全30階':'第二章　高難度・前編')+'</small>'+(n===1?'おやつの鐘':'三時がこない')+'</span>','chapter '+n,'chapterpick',false,'aria-pressed="'+(chapter===n)+'"')).join('')}
+      ${[1,2].map(n=>btn(pic(n===1?'seraph':'toge')+'<span><small>'+(n===1?'第一章　全30階':'第二章　全60階')+'</small>'+(n===1?'おやつの鐘':'三時がこない')+'</span>','chapter '+n,'chapterpick',false,'aria-pressed="'+(chapter===n)+'"')).join('')}
     </nav>`:''}
     <div class="prepgrid">
       <section class="sheet hero">${profile(C[hero],true)}
@@ -173,7 +200,7 @@ function setup(){
         ${back&&dish?`<small class="flavortext">${dish==='special'?B.recipes[hero].name+'　'+B.recipes[hero].text:'力もち　ちから＋1'}</small>`:''}
       </section>
       <div class="sheet loadout">
-        ${back?btn(pic('toge')+'<span>とげめが「おやつの時間」を盗んだ！<small>同じ塔の裏階段へ。前編は30階まで</small></span>'+I('help'),'secondHelp','backstory'):''}
+        ${back?btn(pic('toge')+'<span>とげめが「おやつの時間」を盗んだ！<small>高難度の裏階段へ。全60階</small></span>'+I('help'),'secondHelp','backstory'):''}
         ${back?btn((buddy?pic(buddy):I('leaf'))+'<span>おとも　'+(buddy?C[buddy].name:'選んでみよう')+'<small>'+(buddy?T[C[buddy].skill].name+'　'+T[C[buddy].skill].text:'仲間1匹のわざを借りられるよ')+'</small></span>'+I('next'),'partners','option partner'):''}
         ${selectGroup('武器',D.weapons,weapon,'weapon')+selectGroup('道具',D.supplies,item,'item')}
         ${!back&&(s.wins||s.legacy||s.legacy20||s.beats.fox)?btn(I('crown')+'おかわりモード　'+(hard?'ON':'OFF')+'　'+(s.hardWins||0)+'勝','hard','switch '+(hard?'on':''),false,'aria-pressed="'+hard+'"'):''}
@@ -185,12 +212,12 @@ function setup(){
 function album(selecting){
   const ids=Object.keys(C),list=selecting?s.open:ids;
   openBox(selecting?'もちめを選ぶ':'もちめ図鑑',`<div class="summary">${number('leaf','仲間 '+s.open.length+' / '+ids.length)}
-  ${number('crown','30階制覇 '+s.wins+' 回')}${s.legacy20?number('star','旧20階登頂 '+s.legacy20+' 回'):''}${s.legacy?number('star','初版登頂 '+s.legacy+' 回'):''}${number('star','挑戦 '+s.runs+' 回')}</div>
-  ${s.wins?'<p>第二章　最高 '+s.second.high+'階・前編突破 '+s.second.wins+' 回<br>おやつポイント　'+G.balance(s)+' pt</p>':''}
+  ${number('crown','第一章制覇 '+s.wins+' 回')}${s.legacy20?number('star','旧20階登頂 '+s.legacy20+' 回'):''}${s.legacy?number('star','初版登頂 '+s.legacy+' 回'):''}${number('star','挑戦 '+s.runs+' 回')}</div>
+  ${s.wins?'<p>第二章　最高 '+s.second.high+'階・30階突破 '+s.second.wins+' 回・制覇 '+s.second.clears+' 回<br>おやつポイント　'+G.balance(s)+' pt</p>':''}
   ${!selecting&&s.lastHero?btn(I('crown')+'記念写真　'+s.heroes.length+'種で制覇','photo '+s.lastHero,'pearl albumphoto'):''}
   <div class="album">${list.map(id=>{
     const ok=s.open.includes(id),seen=ok||s.seen.includes(id);
-    return btn(pic(id)+`<b>${seen?C[id].name:'？？？'}</b><small>${s.heroes.includes(id)?'★ 第一章制覇':ok?'仲間':seen?'勝利 '+(s.beats[id]||0)+' / 3':'未発見'}</small>${s.second.marks[id]?'<small>第二章 '+s.second.marks[id]+'階突破</small>':''}`,
+    return btn(pic(id)+`<b>${seen?C[id].name:'？？？'}</b><small>${s.heroes.includes(id)?'★ 第一章制覇':ok?'仲間':seen?'勝利 '+(s.beats[id]||0)+' / 3':'未発見'}</small>${s.second.marks[id]?'<small>'+(s.second.marks[id]===B.last?'★ 第二章制覇':'第二章 '+s.second.marks[id]+'階突破')+'</small>':''}`,
       (selecting?'hero ':'inspect ')+id,(ok?(selecting&&hero===id?'chosen':''):(seen?'locked':'unknown')),!seen);
   }).join('')}</div>
   <p>勝負に勝つと、ときどき仲間に。同じ種類に3勝で必ず加入！</p>`,'wide');
@@ -230,7 +257,7 @@ function snacks(id,message=''){
     <div class="stack recipes">${option('bun')}<small>下の2品はどちらか1つ。購入後は無料で切替</small>${option('power')+option('special')}</div>
     <div class="speaking">${plate?.owned.includes('special')?'「'+recipe.line+'」':'専用の「'+recipe.name+'」で、ひとことが聞けるよ。'}</div>
     <h3>この子が主人公の初突破</h3>
-    <div class="stamps">${['first',10,20,30].map(f=>{
+    <div class="stamps">${['first',...Object.keys(B.bosses)].map(f=>{
       const first=f==='first',done=first?s.heroes.includes(id):b.marks[id]>=f;
       return `<div class="${done?'stamped':''}">${first?'第一章':'第二章'}<br>${first?'制覇':f+'階'}<small>${done?'✓ 獲得済':'＋'+B.awards[f]+' pt'}</small></div>`;
     }).join('')}</div>
@@ -238,10 +265,12 @@ function snacks(id,message=''){
     ${btn(page==='setup'?'したくに戻る':'図鑑に戻る',page==='setup'?'close':'book','pearl')}`,'snackbox');
 }
 const backGuide=`<h3>${I('star')}第二章　三時がこない</h3>
-  <p>「三時をぬすめば、おやつはぜんぶ、ぼくのもの！」ところが、いつまでたってもプリンが出てきません。とげめを追って、同じ塔の裏階段へ。全60階を予定。今回は30階まで遊べます。</p>
+  <p>「三時をぬすめば、おやつはぜんぶ、ぼくのもの！」ところが、いつまでたってもプリンが出てきません。とげめを追って、同じ塔の裏階段へ。60階で三時を取り戻そう！</p>
   <p>第一章を制覇すると開放。第二章は初めから高難度です。おともは技をひとつ貸してくれます。特性と育成は主人公のものを使います。10・20・30階では、時計の合図が出た手に指定の行動を選ぼう。</p>
+  <h3>${I('crown')}30階から、さらに上へ</h3>
+  <p>30・40・50階の勝負のあとに、全回復しておみやげを選びます。40階はりんごを集め、50階は銀紙をはがそう。60階ではプリンを半分こ。勝負中に真ん中の目印を押すと、くわしい遊び方が読めます。</p>
   <h3>${I('honey')}おやつポイントと実績</h3>
-  <p>開放後は第一章も対象。1〜10階、11〜20階、21〜30階の順に1・2・3 pt。第二章では2倍、強敵はさらに2倍、ボスは5倍。主人公ごとに第一章制覇で35、第二章の10・20・30階突破で50・80・120 ptを初回だけ追加。以前の制覇分も受け取り済みです。</p>
+  <p>開放後は第一章も対象。第一章は10階ごとに1・2・3 pt、第二章は2・4・6・8・10・12 pt。強敵は2倍、ボスは5倍。主人公ごとに第一章制覇で35、第二章で10階突破ごとに50・80・120・150・180・240 ptを初回だけ追加。以前の制覇分も受け取り済みです。</p>
   <p>負けても残るポイントで仲間を育成。図鑑かしたくの「おやつ育成」で選べます。育成は次に第二章を始めるときから有効です。</p>
   <h3>${I('soda')}ぱちぱち・わたあめ</h3>
   <p>対応する特性や装備があると「ぱちぱち」が最大3個たまります。たたくでためるときは連打でも1手ぶん。次の技で全部使い、1個につき盾を通り抜けて8ダメージ。</p>
@@ -264,7 +293,7 @@ function help(){
     <h3>${I('crown')}10階の大噴火</h3>
     <p>ボスの体力を半分まで削ると、次は「大噴火グラタン」。予告が出た手にのびきりを放てば、噴火を止められます。20階をクリアすると準備画面に、相手の体力が2割増しでちからも2高い「おかわりモード」が登場！</p>
     <h3>${I('coin')}こづかいの使いどころ</h3>
-    <p>勝つと2枚、強敵なら4枚、ボスは5枚。売店でおみやげとは別に1品だけ買えます。引き直しは同じ階で4枚、7枚、10枚と値上がり。9階・19階・29階ではボス前の食堂に寄れます。冒険を終えると残金はリセット。</p>
+    <p>勝つと2枚、強敵なら4枚、ボスは5枚。売店でおみやげとは別に1品だけ買えます。引き直しは同じ階で4枚、7枚、10枚と値上がり。各ボスのひとつ前の階では食事ができます。冒険を終えると残金はリセット。</p>
     <h3>${I('star')}20階の九つの灯</h3>
     <p>4手で9つの灯を消そう。たたく・まもるで1つ、攻撃を防ぎきると計2つ。技なら3つ、のびきりなら4つ。5手目の宴会は残った灯1つにつき6ダメージ。全部消すと相手に30ダメージ！ 宴会の後はまた9つ点灯します。</p>
     <h3>${I('crown')}30階の三つの鐘</h3>${bellGuide}
@@ -286,7 +315,7 @@ function skillList(r){
     <div class="stack">${r.skills.map(id=>{
       const a=G.forecast(r,id);
       const borrowed=r.buddy&&C[r.buddy].skill===id;
-      return btn((borrowed?'<span class="borrowed">'+pic(r.buddy)+C[r.buddy].name+'のわざ</span>':'')+row(id)+`<div class="details">${a.direct}ダメージ${a.zap?'（ぱちぱち'+a.zap+'込み）':''}${a.stopped?'・合図成功':''}${a.block?'　防御 '+a.block:''}${a.cloud?'　次の防御＋'+a.cloud:''}${a.recover?'　回復 '+a.recover:''}${r.energy<T[id].cost?'　あと'+(T[id].cost-r.energy)+'のび':''}</div>`,'act '+id,'option',r.energy<T[id].cost);
+      return btn((borrowed?'<span class="borrowed">'+pic(r.buddy)+C[r.buddy].name+'のわざ</span>':'')+row(id)+`<div class="details">${a.direct}ダメージ${a.zap?'（ぱちぱち'+a.zap+'込み）':''}${a.stopped?'・合図成功':''}${a.move.serving?'・'+moveLabel(a,''):a.move.cancel?'・銀紙をはがす！':''}${a.block?'　防御 '+a.block:''}${a.cloud?'　次の防御＋'+a.cloud:''}${a.recover?'　回復 '+a.recover:''}${r.energy<T[id].cost?'　あと'+(T[id].cost-r.energy)+'のび':''}</div>`,'act '+id,'option',r.energy<T[id].cost);
     }).join('')}</div>`);
 }
 function items(r){
@@ -316,6 +345,59 @@ function alarm(m){
     <span>${[3,2,1].map(n=>'<i class="'+(m.due<=n?'rung':'')+'">'+['','三','二','一'][n]+'時</i>').join('')}</span>
     <small>大技を止めよう　？</small>`,'clock','bells alarm '+(m.clock?'now':''));
 }
+const bossNotes={
+  tree:['りんご狩り','「たたく」でりんごを1個拾います。連打でも1個。かごは3個まで。','「わざ」でかごのりんごを全部食べます。1個につき体力が12回復し、盾を通り抜けて36ダメージ！'],
+  silverKing:['王様の銀紙','銀紙が残っていると、たたく・わざのダメージが35減ります。たたくと2枚、まもる・わざで1枚はがれます。','最後の1枚がはがれる手は軽減なし。相手の行動を止めて、続く2手はたたく・わざに追撃65！ そのあと銀紙が4枚に戻ります。'],
+  archToge:['プリンを半分こ','6口のうち、とげめの分を3口にしよう。たたくと1口わたす。まもると1口もらう。わざならそのまま。','4手ごとに、その手の行動を終えてから食べます。3口ずつなら大技を止めて反動140！ ずれた数×40の攻撃は防御で減らせます。','食べたら盛り直し。とげめの体力が半分以下だと、次は1口か5口から始まります。']
+};
+function bossMark(e){
+  if(!bossNotes[e.id])return '';
+  const meter=(n,count,shape)=>Array.from({length:n},(_,i)=>I(shape,i<count?'filled':'empty')).join('');
+  let title,icons,tip,now=false;
+  if(e.id==='tree'){
+    title='りんご狩り　'+e.apples+' / 3';
+    icons=meter(3,e.apples,'apple');
+    tip=e.apples?'技で回復'+12*e.apples+'・追撃'+36*e.apples:'たたいて集めよう';
+  }else if(e.id==='silverKing'){
+    now=!!e.exposed;
+    title=now?'いまがチャンス！':'銀紙　残り'+e.foil+'枚';
+    icons=now?meter(2,e.exposed,'star'):meter(4,e.foil,'foil');
+    tip=now?'あと'+e.exposed+'手・追撃65':'たたくと2枚はがす';
+  }else{
+    const turns=4-e.step%4;
+    now=turns===1;
+    title=now?'この手で半分こ！':'あと'+turns+'手で半分こ';
+    icons=meter(6,e.share,'custard');
+    tip='とげめの分　'+e.share+'口 / 目標3口';
+  }
+  return btn('<b>'+title+'</b><span>'+icons+'</span><small>'+tip+'　？</small>','mechanic','bells mechanic '+e.id+(now?' now':''));
+}
+function moveLabel(q,label){
+  const v=q.move;
+  if(v.serving)return v.cancel?'半分こ！ 反動140':'受ける量 '+Math.max(0,v.damage-q.block);
+  if(v.share!==undefined)return label+'・'+v.share+'口へ';
+  if(v.cancel)return '銀紙をはがす！';
+  return label;
+}
+function hitLabel(e,h){
+  if(bossNotes[e.id])return moveLabel(h,h.direct+'ダメージ');
+  if(h.stopped)return h.direct+'・合図成功';
+  if(h.spark)return h.direct+'・ぱちぱち＋'+h.spark;
+  if(h.chain)return h.direct+' 連携';
+  if(e.shield||h.chord)return h.direct+' ダメージ';
+  return h.power+(h.hits>1?'×'+h.hits:' ダメージ')+(h.syrup?'・みつ':'');
+}
+function guardLabel(e,b){
+  if(bossNotes[e.id])return moveLabel(b,'防御 '+b.block);
+  if(b.stopped)return '合図成功・反動'+b.stopped;
+  return '防御 '+b.block+(b.cloud?'・次＋'+b.cloud:'・のび＋2');
+}
+function skillLabel(r,m,ready){
+  if(!ready)return 'のび '+Math.min(...r.skills.map(id=>T[id].cost))+' から';
+  if(m.clock&&m.cue==='skill')return '合図成功！';
+  if(r.e.id==='archToge')return m.share&&r.e.share===3?'半分こ！ 反動140':r.e.share+'口のまま';
+  return r.energy===5?'のびきり！':'発動できる';
+}
 function fight(r){
   const e=r.e,m=G.intent(r),h=G.forecast(r,'hit'),b=G.forecast(r,'guard');
   const extra=(r.room.boss?'ボス':r.room.elite?'強敵':'');
@@ -331,16 +413,16 @@ function fight(r){
         <div class="badges">${e.shield?number('shield',e.shield):''}${e.syrup?number('honey',e.syrup):''}${e.rage?note('本気'):''}</div></div>
     </div>
     <div class="ring">
-      ${m.cue?alarm(m):e.id==='fox'?lanterns(e,m):e.chimes?bells(r):''}
+      ${m.cue?alarm(m):e.id==='fox'?lanterns(e,m):e.chimes?bells(r):bossMark(e)}
       ${e.id==='king'&&(!e.rage||m.eruption)?`<div class="warning">${m.eruption?'のびきりで大噴火を止めよう！':'残り半分で大噴火！ のびをためよう'}</div>`:''}
       ${figure(r.hero,'ally')+figure(e.id,'foe '+(r.room.boss?'giant':''))}
     </div>
     <div class="console">
       ${btn(note(e.turn+'手目')+'<span>'+r.history.at(-1)+'</span><strong>›</strong>','log','log')}
       <div class="commands">
-        ${active(T[r.weapon].icon,'たたく',h.stopped?h.direct+'・合図成功':h.spark?h.direct+'・ぱちぱち＋'+h.spark:h.chain?h.direct+' 連携':e.shield||h.chord?h.direct+' ダメージ':h.power+(h.hits>1?'×'+h.hits:' ダメージ')+(h.syrup?'・みつ':'') ,'act hit','attack')}
-        ${active('shield','まもる',b.stopped?'合図成功・反動'+b.stopped:'防御 '+b.block+(b.cloud?'・次＋'+b.cloud:'・のび＋2'),'act guard','guard')}
-        ${active('star','わざ',ready&&m.clock&&m.cue==='skill'?'合図成功！':r.energy===5?'のびきり！':ready?'発動できる':'のび '+Math.min(...r.skills.map(id=>T[id].cost))+' から','skills','skill '+(ready?'ready':''))}
+        ${active(T[r.weapon].icon,'たたく',hitLabel(e,h),'act hit','attack')}
+        ${active('shield','まもる',guardLabel(e,b),'act guard','guard')}
+        ${active('star','わざ',skillLabel(r,m,ready),'skills','skill '+(ready?'ready':''))}
         ${active('bag','どうぐ',r.items.length+' 個','items','goods',!r.items.length)}
       </div>
     </div>
@@ -377,15 +459,15 @@ function payday(r){
     (r.badge?'<b class="milestone">'+C[r.hero].name+'で初突破！ ＋'+r.badge+' pt</b>':'');
 }
 function lunch(r){
-  const high=r.floor===20;
+  const high=r.floor===20,stop=G.stop(r.floor);
   return `<section class="reward bento">
     <h1 class="caption">${r.floor}階突破！</h1>
-    <div class="prizes">${pic(r.e.id)}${r.chapter===2?(high?'「針は直したよ。三時だけ、まだないけど」':'「プリンを追って、時計の裏へ行ったよ」'):high?'「鐘の音をたどって。あと10階だよ」':'「朝ごはんは、もう10階上だよ」'}</div>
-    <div class="prizes">${number('heart','最大＋'+(high?20:18)+'・全回復')}${number('star','＋2')}${number('coin','＋'+r.money)}${r.join?'<b>'+C[r.join].name+'が仲間に！</b>':''}</div>
+    <div class="prizes">${pic(r.e.id)}${stop.line||(r.chapter===2?(high?'「針は直したよ。三時だけ、まだないけど」':'「プリンを追って、時計の裏へ行ったよ」'):high?'「鐘の音をたどって。あと10階だよ」':'「朝ごはんは、もう10階上だよ」')}</div>
+    <div class="prizes">${number('heart','最大＋'+stop.size+'・全回復')}${number('star','＋2')}${number('coin','＋'+r.money)}${r.join?'<b>'+C[r.join].name+'が仲間に！</b>':''}</div>
     ${r.prize?'<div class="prizes">'+payday(r)+'</div>':''}
     ${r.chapter===1&&high&&s.beats.fox===1&&!s.legacy?note('おかわりモードが開放された！'):''}
-    <h2>${high?'お守り':'お弁当'}をひとつ選んで${r.floor+1}階へ</h2>
-    <div class="offers">${(high?D.charms:D.lunch).map(id=>btn(`${note('特性')}${I(T[id].icon)}<div><h3>${T[id].name}</h3><p>${T[id].text}</p></div>`,'lunch '+id,'sheet offer')).join('')}</div>
+    <h2>${stop.name}をひとつ選んで${r.floor+1}階へ</h2>
+    <div class="offers">${stop.choices.map(id=>btn(`${note('特性')}${I(T[id].icon)}<div><h3>${T[id].name}</h3><p>${T[id].text}</p></div>`,'lunch '+id,'sheet offer')).join('')}</div>
   </section>`;
 }
 function storeMenu(r){
@@ -395,7 +477,7 @@ function storeMenu(r){
     <div class="stack">${D.counter.map(([name,txt,q],i)=>{
       const unavailable=i===0&&r.hp===r.max;
       return btn(`${I(['spoon',daily.icon,'star'][i])}<div><b>${i===1?daily.name:name}</b><small>${unavailable?'体力は満タンです':txt||daily.text}</small></div>${number('coin',q.cost)}`,'buy '+i,'option shopitem',r.coins<q.cost||unavailable);
-    }).join('')}</div><p>${r.floor<9?'9階の食堂は6枚・12枚の定食あり。':r.floor<19?'19階の仕出し屋は8枚・15枚の定食あり。':r.floor<29?'29階の味見は8枚・15枚の定食あり。':'次は30階。こづかいは今回の冒険限りです。'}</p>
+    }).join('')}</div><p>${r.floor%10===9?'次は'+(r.floor+1)+'階のボス。'+(r.floor+1===(r.chapter===2?B:D).last?'残ったこづかいは今回限りです。':'こづかいは上の階へ持ち越せます。'):(Math.ceil(r.floor/10)*10-1)+'階の食事は'+(r.floor<9?'6枚・12枚':'8枚・15枚')+'の定食あり。'}</p>
     ${btn('おみやげに戻る','close','pearl')}`);
 }
 function reward(r){
@@ -425,10 +507,10 @@ function portrait(id){
 }
 function result(r){
   const win=r.phase==='won',back=r.chapter===2;
-  const ending=!win?'':back?`<div class="portrait teatime"><b>第二章　30階突破</b><div>${[...new Set([r.hero,...(r.buddy?[r.buddy]:[]),'strawberry','toge'])].map(x=>pic(x)).join('')}</div>
-    <strong>三時まで、あとひとさじ</strong></div>
-    <p>「三時が来ないと、プリンも出ないの？」<br>とげめは、そっと三時を返した。<br>……と思ったら、ひとくち食べて、上の階へ。<br><b>「まだ、半分あるもん！」</b></p>
-    <p class="souvenir">第二章 前編おしまい。裏階段はこの先も続くよ。</p>`:
+  const ending=!win?'':back?`<div class="portrait teatime"><b>第二章　60階制覇</b><div>${[...new Set([r.hero,...(r.buddy?[r.buddy]:[]),'strawberry','toge'])].map(x=>pic(x)).join('')}</div>
+    <strong>ふたりのいちごプリン</strong></div>
+    <p>とげめが時計の針を、ちょん。<br>ぽーん、ぽーん、ぽーん。<br>「ぼくはもちめじゃないけど……」<br><b>「あしたの三時も、ここでいい？」</b></p>
+    <p class="souvenir">ふたつの葉が、いっぺんに鳴った。<br>第二章「三時がこない」 おしまい</p>`:
     portrait(r.hero)+`<p>鐘を鳴らすと、下の階から足音がした。<br>「お待たせ。きょうは${r.dessert}だよ」<br>いちばん小さな席は、きみのぶん。<br><b>みんなで、いただきます。</b></p>
     <p class="souvenir">記念写真をもちめ図鑑に飾ったよ。</p>
     ${s.wins===1?'<p class="unlocked">第二章とおやつ育成が開放！<br>冒険のしたくで「三時がこない」を選ぼう。</p>':''}`;
@@ -451,18 +533,19 @@ function run(r){
 
 function syncMusic(){
   const active=page==='run'&&s.sound&&s.music!==false&&!document.hidden&&!['won','lost'].includes(s.run.phase);
-  Music(active?(s.run.chapter===2?(s.run.floor%10===0?'chase':'tick'):s.run.floor===30?'belfry':s.run.floor>20?'bakery':s.run.floor===20?'dawn':s.run.floor>10?'tea':s.run.floor===10?'roof':'hall'):'');
+  Music(active?(s.run.chapter===2?(s.run.floor===60?'midnight':s.run.floor%10===0?'chase':s.run.floor>30?'garden':'tick'):s.run.floor===30?'belfry':s.run.floor>20?'bakery':s.run.floor===20?'dawn':s.run.floor>10?'tea':s.run.floor===10?'roof':'hall'):'');
 }
 document.addEventListener('visibilitychange',syncMusic);
 function draw(reset=true){
   syncMusic();
   const r=s.run;
-  const scene=r?.chapter===2?' second '+(r.floor%10===0?'clockroom':r.floor>20?'moon':r.floor>10?'dawn':'bakery'):'';
+  const scene=r?.chapter===2?' second '+(r.floor>=31?(r.floor>50?'caramel':r.floor>40?'frost':'orchard')+(r.floor%10===0?' banquet':''):r.floor%10===0?'clockroom':r.floor>20?'moon':r.floor>10?'dawn':'bakery'):'';
   app.className=page+(page==='run'?' '+r.phase+(scene||(r.floor===30?' belfry':r.floor>20?' bakery':r.floor===20?' dawn':r.floor>10?' tea':r.floor===10?' moon':r.floor>=6?' sunset':'')):page==='setup'&&chapter===2?' clockroom':'');
   app.innerHTML=page==='home'?home():page==='setup'?setup():run(r);
   if(reset)window.scrollTo(0,0);
 }
 function pause(){
+  rememberTab(true);
   openBox('ひとやすみ',`<p>${saved?'ここまでの冒険は保存されています。':'このブラウザでは保存できません。'}</p>
   <div class="stack">${btn('冒険に戻る','close','gold')+btn(I('save')+'セーブデータ','saves','pearl')+btn(I('help')+'あそびかた','help','pearl')+btn(I(s.sound?'sound':'mute')+(s.sound?'音を消す':'音を出す'),'sound','pearl')+btn('音楽　'+(s.music!==false?'ON':'OFF'),'music','pearl',!s.sound)+btn('タイトルへ','home','pearl')}</div>`);
 }
@@ -483,7 +566,7 @@ function action(id){
   if(info.taken)floatText(a,'−'+info.taken,'red');
   if(info.counter)floatText(b,'反射 '+info.counter,'blue');
   if(!end&&info.taken)b.classList.add('strike');
-  sound(info.chord?'chord':id==='hit'?'hit':id==='guard'?'guard':'magic');
+  sound(info.chord||info.special?'chord':id==='hit'?'hit':id==='guard'?'guard':'magic');
   setTimeout(()=>{
     busy=false;
     if(end){draw();sound(r.phase==='won'?'win':r.phase==='lost'?'lost':r.join?'join':'up')}
@@ -508,8 +591,8 @@ document.addEventListener('click',ev=>{
   if(cmd==='transfer')return transfer();
   if(cmd==='copy')return copySave();
   if(cmd==='paste')return previewImport(modal.querySelector('#incode').value.trim());
-  if(cmd==='before'||cmd==='prior'){
-    try{return previewImport(Saves.encode(Saves.local(localStorage.getItem(cmd==='prior'?v3Key:beforeKey))))}catch{return saveError()}
+  if(cmd==='before'||cmd==='prior'||cmd==='early'){
+    try{return previewImport(Saves.encode(Saves.local(localStorage.getItem(cmd==='early'?v4Key:cmd==='prior'?v3Key:beforeKey))))}catch{return saveError()}
   }
   if(cmd==='restore')return previewImport(localStorage.getItem(undoKey));
   if(cmd==='applySave')return applySave();
@@ -524,6 +607,10 @@ document.addEventListener('click',ev=>{
       snacks(id,!saved?'自動保存できません。セーブを書き出してください。':owned?'おやつを切り替えたよ！':'いただきます！　−'+B.prices[k]+' pt');
     }
     return;
+  }
+  if(cmd==='mechanic'){
+    const [title,...tips]=bossNotes[r.e.id];
+    return openBox(title,'<div class="guide">'+tips.map(t=>'<p>'+t+'</p>').join('')+'<p>どうぐでは手番が進みません。</p></div>'+btn('勝負に戻る','close','gold'));
   }
   if(cmd==='clock'){
     const m=G.intent(r);

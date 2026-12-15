@@ -44,6 +44,19 @@ const Music=(()=>{
     [[45,52,60],[76,0,81,79,76,0]],[[43,50,59],[74,0,71,67,0,71]],
     [[41,48,57],[72,76,77,76,74,72]],[[40,47,56],[71,0,68,69,0,0]]
   ];
+  // A skipping orchard melody returns in a minor key at the caramel castle.
+  const orchard=[
+    [[41,48,57],[72,69,0,72,76,77]],[[43,50,59],[79,0,74,71,0,74]],
+    [[40,47,55],[76,72,0,76,79,83]],[[45,52,60],[81,0,76,72,0,0]],
+    [[38,45,53],[69,65,0,69,72,74]],[[43,50,59],[71,74,0,79,77,74]],
+    [[48,55,64],[76,79,84,83,0,79]],[[43,50,59],[74,0,71,67,0,0]]
+  ];
+  const midnight=[
+    [[45,52,60],[76,72,69,76,0,81]],[[41,48,57],[77,0,72,69,72,77]],
+    [[38,45,53],[74,77,81,86,0,84]],[[40,47,56],[83,0,80,76,0,0]],
+    [[45,52,60],[81,76,72,69,72,76]],[[43,50,59],[79,0,74,71,74,79]],
+    [[41,48,57],[77,81,84,83,81,77]],[[40,47,56],[76,0,71,68,0,71]]
+  ];
   function tone(pitch,t,vol,length){
     const osc=ctx.createOscillator(),amp=ctx.createGain();
     osc.frequency.value=440*2**((pitch-69)/12);
@@ -57,16 +70,17 @@ const Music=(()=>{
     if(time-ctx.currentTime>.5)return;
     const finale=theme==='belfry', bakery=theme==='bakery';
     const chase=theme==='chase',second=chase||theme==='tick';
-    const dawn=theme==='dawn', tea=theme==='tea', boss=theme==='roof'||dawn||finale||chase;
-    const tick=second?(chase?.175:.255):finale?.185:bakery?.27:dawn?.19:tea?.255:boss?.21:.29;
-    const [chord,melody]=second?clock[bar%clock.length]:finale||bakery?bells[bar%bells.length]:verse[(bar+(dawn?8:tea?4:0))%verse.length];
-    const key=n=>second?n+(chase?3:0):finale?n+5:bakery?n-2:dawn?n+2:tea?n+5:boss?n-3-([4,9,11].includes(n%12)?1:0):n;
+    const last=theme==='midnight',garden=theme==='garden',score=last?midnight:garden?orchard:null;
+    const dawn=theme==='dawn', tea=theme==='tea', boss=theme==='roof'||dawn||finale||chase||last;
+    const tick=last?.171:garden?.236:second?(chase?.175:.255):finale?.185:bakery?.27:dawn?.19:tea?.255:boss?.21:.29;
+    const [chord,melody]=score?score[bar%score.length]:second?clock[bar%clock.length]:finale||bakery?bells[bar%bells.length]:verse[(bar+(dawn?8:tea?4:0))%verse.length];
+    const key=n=>score?n:second?n+(chase?3:0):finale?n+5:bakery?n-2:dawn?n+2:tea?n+5:boss?n-3-([4,9,11].includes(n%12)?1:0):n;
     [0,1,2,1,2,1].forEach((j,i)=>{
       const t=time+i*tick;
       tone(key(chord[j]),t,i===0?.025:.012,1.1);
       if(melody[i])tone(key(melody[i]),t,.022,.98);
       if(boss&&i%3===0)tone(key(chord[0]-12),t,.032,.7);
-      if(second&&i%2===0)tone(key(chord[2]+24),t,.009,.12);
+      if((second||last)&&i%2===0)tone(key(chord[2]+24),t,.009,.12);
       if((tea||dawn||finale)&&melody[i]&&i%2===0)tone(key(melody[i])+12,t+tick*.6,.007,.9);
     });
     time+=6*tick;bar++;
