@@ -597,3 +597,49 @@ body:has(dialog[open]){overflow:hidden}
   .clockroom.fight .arena{min-height:420px}.alarm{top:5px;font-size:12px}
   .clockroom .ring .figure{max-height:29vh}
 }
+
+/* Second chapter, upper landings */
+#app.orchard:before{background-image:url(art/orchard.webp)}
+#app.frost:before{background-image:url(art/frost.webp)}
+#app.caramel:before{background-image:url(art/caramel.webp)}
+.mechanic{justify-items:center;top:11%;gap:4px;padding:8px 14px;line-height:1.45}
+.mechanic.tree{background:linear-gradient(#48844c,#29553b)}
+.mechanic.silverKing{background:linear-gradient(#456899,#303b6c)}
+.mechanic.archToge{background:linear-gradient(#923a61,#511e4a)}
+.mechanic.now{background:linear-gradient(#d65430,#8c1e41);border-color:#fff09c}
+.mechanic.now b{color:#fff699}
+.mechanic span{justify-content:center;gap:1px}
+.mechanic .icon{width:1.9em;height:1.9em;filter:drop-shadow(0 2px 1px #26133470)}
+.mechanic .empty{opacity:.36;filter:grayscale(1)}
+.archToge .icon{width:1.65em;color:#ffba3a}
+.archToge .empty{opacity:1;filter:none;color:#f9a7b7}
+.archToge .icon:nth-child(4){margin-left:4px;border-left:2px dashed #fff2cf;padding-left:5px;width:calc(1.65em + 7px)}
+.banquet .meter h3{line-height:1.35}
+.banquet .command small{white-space:nowrap}
+.stamps div:first-child{grid-row:span 2;display:grid;align-content:center}
+.snackbox .stamps div{padding:3px 0}
+.stamps div:last-child.stamped{background:#ffdf84;color:#74371d;border-color:#d98128}
+@media(max-width:970px) and (min-width:711px){
+  .mechanic{top:6%;font-size:14px}
+  .banquet .ring .figure{max-height:31vh}
+  .banquet .command .icon{width:30px}
+  .banquet .command small{font-size:12px}
+}
+@media(max-width:710px){
+  .banquet .arena{min-height:640px}
+  .banquet .ring{padding-bottom:1vh}
+  .banquet .ring .figure{max-height:min(40vw,21vh)}
+  .mechanic{top:42px;padding:4px 10px;gap:2px}
+  .banquet .enemy h3{font-size:clamp(11px,3.15vw,16px);letter-spacing:-.02em}
+  .banquet .command small{font-size:clamp(10px,3.05vw,13px)}
+}
+@media(max-width:370px), (max-height:700px) and (orientation:portrait){
+  .banquet .ring .figure{max-height:18vh}
+  .mechanic{top:38px}
+  .banquet .enemy .tag{padding:2px 4px;font-size:10px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .banquet .arena{min-height:440px}
+  .mechanic{top:4px;gap:0;font-size:12px;padding:3px 7px}
+  .banquet .ring .figure{max-height:29vh}
+}
