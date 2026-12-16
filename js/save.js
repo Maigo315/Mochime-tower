@@ -12,11 +12,13 @@ const Saves=((D,G)=>{
     v.forEach(x=>fn(x));
   }
   function known(v,map){requireValue(typeof v==='string'&&Object.hasOwn(map,v))}
-  function hero(v){known(v,D.cast)}
-  function thing(id,kind){known(id,D.things);if(kind)requireValue(D.things[id].kind===kind)}
+  // The live dictionaries will also contain EX-only IDs. They cannot appear in old records.
+  const heroes=new Set(D.regular),goods=new Set(D.regularThings),events=new Set(D.regularEvents);
+  function hero(v){requireValue(heroes.has(v))}
+  function thing(id,kind){requireValue(goods.has(id));if(kind)requireValue(D.things[id].kind===kind)}
   function room(v){
     obj(v);
-    if(v.event){known(v.event,D.events);return}
+    if(v.event){requireValue(events.has(v.event));return}
     hero(v.id);
     if(v.focus!==undefined)known(v.focus,D.drops);
     for(const k of ['elite','boss'])if(k in v)requireValue(typeof v[k]==='boolean');
@@ -55,6 +57,136 @@ const Saves=((D,G)=>{
     }
     b.clears=0;s.version=5;
   }
+  function upgradeFifth(s){
+    if(s.version!==5)return;
+    requireValue(!Object.hasOwn(s,'ex'));
+    s.ex=D.ex.progress();
+    s.version=6;
+  }
+  const X=D.ex,L=G.ex.limits;
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  function bossState(e){
+      if(e.id==='fox')int(e.lights,0,9);
+      if(e.id==='tree')int(e.apples,0,Math.min(e.step,3));
+      if(e.id==='silverKing'){
+        int(e.foil,0,4);int(e.exposed,0,2);
+        requireValue((e.foil===0)===(e.exposed>0)&&e.foil>=4-e.step*2);
+      }
+      if(e.id==='archToge'){
+        int(e.share,0,6);requireValue(e.step!==0||e.share===2);
+      }
+      if(e.id==='seraph'){
+        list(e.chimes,k=>requireValue(['hit','guard','skill'].includes(k)),2);
+        requireValue(e.step===e.turn-1&&e.step%3===e.chimes.length);
+      }else requireValue(e.chimes===undefined);
+  }
+  function trip(t,mode){
+    obj(t);requireValue(Object.keys(t).length===4&&D.course(t).accepts(t)&&t.mode===mode);
+  }
+  function loadout(s,r){
+    const allowed=G.roster(s,3);
+    requireValue(allowed.includes(r.hero)&&(r.buddy===null||r.buddy!==r.hero&&allowed.includes(r.buddy)));
+    const c=D.cast[r.hero],food=s.second.pantry[r.hero]?.owned||[];
+    if(D.guests.ids.includes(r.hero))requireValue(['special','power'].includes(r.flavor)&&r.baseHP===c.hp+80);
+    else{
+      requireValue(r.flavor===null||['power','special'].includes(r.flavor)&&food.includes(r.flavor));
+      requireValue(r.baseHP===c.hp+72||r.baseHP===c.hp+80&&food.includes('bun'));
+    }
+    requireValue(r.baseAtk===c.atk+12+Number(r.flavor==='power'));
+    int(r.max,r.baseHP,r.baseHP+L.hp);int(r.atk,r.baseAtk,r.baseAtk+L.atk);
+    int(r.coins,0,L.coins);int(r.earned,0,2000);int(r.spent,0,r.earned);
+    requireValue(r.earned-r.spent===r.coins);
+    function item(id,kind){known(id,D.things);requireValue(D.things[id].kind===kind)}
+    item(r.weapon,'武器');item(r.armor,'防具');
+    list(r.items,id=>item(id,'道具'),L.items);
+    list(r.skills,id=>item(id,'技'),L.skills,true);
+    list(r.traits,id=>item(id,'特性'),L.traits,true);
+    requireValue(r.skills[0]===c.skill&&r.traits[0]===c.trait&&(!r.buddy||r.skills[1]===D.cast[r.buddy].skill));
+  }
+  function exProgress(s){
+    const ex=s.ex;obj(ex);requireValue(Object.keys(ex).length===5);
+    const guests=D.guests;
+    const guest=id=>requireValue(guests.ids.includes(id));
+    list(ex.seen,guest,30,true);list(ex.open,guest,30,true);
+    obj(ex.beats);obj(ex.encore);
+    const specials=ex.encore.special||{};
+    obj(specials);
+    for(const [id,n] of Object.entries(specials)){
+      requireValue(guests.special.includes(id)&&ex.encore.high>=100&&ex.open.includes(id));
+      int(n,1,ex.beats[id]);
+    }
+    for(const id of ex.seen){
+      requireValue(ex.normal.runs&&(!guests.limited.includes(id)||ex.encore.runs));
+      if(guests.special.includes(id))requireValue(ex.normal.high>=100);
+    }
+    for(const [id,n] of Object.entries(ex.beats)){
+      requireValue(ex.seen.includes(id));int(n,1);
+      if(n>=3&&!guests.special.includes(id))requireValue(ex.open.includes(id));
+    }
+    for(const id of ex.open)requireValue(ex.beats[id]&&(!guests.special.includes(id)||specials[id]));
+    for(const name of ['normal','encore']){
+      const m=ex[name];obj(m);requireValue(Object.keys(m).length===(name==='encore'&&m.special?5:4));
+      int(m.runs);int(m.clears,0,m.runs);int(m.high,0,D.maxRecord);
+      requireValue(!!m.high===!!m.runs&&(!m.runs||G.ex.available(s,name))&&(!m.clears||m.high>=X.last));
+      const p=m.checkpoint;
+      if(p===null){requireValue(!m.runs||m.clears);continue}
+      obj(p);requireValue(m.runs>m.clears);
+      const keys='trip floor hero buddy flavor baseHP baseAtk max atk coins earned spent weapon armor traits items skills'.split(' ');
+      requireValue(Object.keys(p).length===keys.length&&keys.every(k=>Object.hasOwn(p,k)));
+      trip(p.trip,name);int(p.floor,0,Math.min(p.trip.last,m.high)-1);requireValue(p.floor%10===0);
+      loadout(s,p);
+    }
+    requireValue(ex.normal.runs+ex.encore.runs+s.second.runs<=s.runs);
+  }
+  function exRun(s,r){
+    trip(r.trip,r.trip?.mode);
+    const rec=s.ex[r.trip.mode],p=rec.checkpoint;
+    requireValue(rec.runs&&r.hard===false&&!r.snackTotal&&!r.prize&&!r.badge);
+    int(r.floor,1,Math.min(r.trip.last,rec.high));loadout(s,r);
+    if(r.phase==='won')requireValue(D.course(r.trip).final(r.floor)&&rec.clears&&p===null);
+    else{
+      requireValue(p&&same(p.trip,r.trip)&&p.floor===10*Math.floor((r.floor-1)/10));
+      for(const k of ['hero','buddy','baseHP','baseAtk','flavor'])requireValue(p[k]===r[k]);
+      for(const k of ['max','atk','spent','earned'])requireValue(r[k]>=p[k]);
+    }
+    int(r.hp,0,r.max);requireValue((r.hp===0)===(r.phase==='lost'));
+    int(r.kills,0,100);int(r.rerolls,0,6);
+    int(r.energy,0,5);int(r.spark,0,3);int(r.cloud,0,1000);
+    list(r.history,word,300);
+    list(r.joins,x=>requireValue(G.roster(s,3).includes(x)),100,true);
+    requireValue(r.join===null||r.joins.includes(r.join));
+    if(r.previousEnemy!==null)known(r.previousEnemy,D.cast);
+    const choices=D.course(r.trip).route.rooms(r.trip,r.floor,r.previousEnemy);
+    requireValue(same(choices,r.options));
+    if(r.phase==='route')requireValue(choices.length===2&&r.room===null);
+    else requireValue(choices.some(room=>same(room,r.room)));
+    if(r.phase!=='reward')requireValue(r.store===null&&r.loot===null&&r.rerolls===0);
+    if(r.phase==='route'||r.phase==='event'){
+      requireValue(r.e===null&&(r.phase==='route'||!!r.room.event));return;
+    }
+    const e=r.e;obj(e);
+    requireValue(e.id===r.room.id&&!!e.id);
+    requireValue(e.max===D.course(r.trip).stats(r.trip,r.floor,D.cast[e.id].bulk,r.room.elite).hp);
+    int(e.hp,0,e.max);int(e.turn,1,1000);int(e.step,0,e.turn-1);
+    for(const k of ['syrup','shield','bonus'])int(e[k],0,10000);
+    for(const k of ['boost','cover','prep','regen','money'])int(r[k],0,1000);
+    requireValue(typeof r.rescued==='boolean'&&[null,'hit','guard','skill'].includes(r.previous));
+    requireValue(e.rage===false?e.step===e.turn-1:e.rage===true&&e.id==='king'&&e.step<e.turn-1);
+    bossState(e);
+    obj(r.x);int(r.x.rest,0,2);int(r.x.parcel,0,12);int(r.x.discount,0,1);requireValue([0,12].includes(r.x.gust));
+    int(r.x.lastPower,0,500);int(r.x.sugar,0,e.id==='tea'?3:0);
+    requireValue(r.x.pillow===0||e.id==='dream'&&[12,36].includes(r.x.pillow)&&[2,3].includes(e.turn%4));
+    requireValue(Object.keys(r.x).length===Object.keys(G.tactics.start()).length);
+    if(r.phase==='fight'||r.phase==='lost'){requireValue(e.hp>0);return}
+    requireValue(e.hp===0&&e.turn>1);
+    if(r.phase==='won')return;
+    requireValue(!D.course(r.trip).final(r.floor));
+    if(r.room.boss){
+      requireValue(r.hp===r.max&&r.phase===(r.floor%100?'lunch':'regroup'));return;
+    }
+    requireValue(r.phase==='reward'&&same(r.loot,G.ex.draw(r)));
+    obj(r.store);requireValue(r.store.daily===G.ex.daily(r)&&typeof r.store.sold==='boolean');
+  }
   function progress(s){
     const b=s.second;obj(b);obj(b.marks);obj(b.pantry);
     int(b.runs);int(b.high,0,D.second.last);int(b.wins,0,b.runs);int(b.earned,0,1e12);
@@ -88,7 +220,8 @@ const Saves=((D,G)=>{
     }
     upgradeThird(s);
     upgradeFourth(s);
-    requireValue(s.version===5);int(s.legacy20);
+    upgradeFifth(s);
+    requireValue(s.version===6);int(s.legacy20);
     for(const k of ['runs','wins','legacy'])int(s[k]);
     int(s.high,0,D.last);int(s.hardWins??0);
     requireValue(typeof s.sound==='boolean'&&(!('music' in s)||typeof s.music==='boolean'));
@@ -106,11 +239,15 @@ const Saves=((D,G)=>{
       }
     }
     obj(s.beats);for(const [id,n] of Object.entries(s.beats)){hero(id);int(n)}
-    progress(s);
-    const r=s.run;if(r===null)return s;
-    obj(r);hero(r.hero);requireValue(s.open.includes(r.hero)&&typeof r.hard==='boolean');
+    progress(s);exProgress(s);
+    if(s.run!==null)validateRun(s,s.run);
+    return s;
+  }
+  function validateRun(s,r){
+    obj(r);if(r.chapter===3)return exRun(s,r);
+    hero(r.hero);requireValue(s.open.includes(r.hero)&&typeof r.hard==='boolean');
     int(r.chapter,1,2);
-    const back=r.chapter===2,{bosses,last}=back?D.second:D;
+    const back=r.chapter===2,{bosses,last}=D.chapter(r.chapter);
     requireValue(!back||s.wins&&!r.hard&&s.second.runs&&s.second.high>=r.floor);
     requireValue(r.buddy===null||back&&s.open.includes(r.buddy)&&r.buddy!==r.hero);
     requireValue(r.flavor===null||back&&['special','power'].includes(r.flavor)&&s.second.pantry[r.hero]?.owned.includes(r.flavor));
@@ -150,19 +287,7 @@ const Saves=((D,G)=>{
       for(const k of ['syrup','shield','step','bonus'])int(e[k],0,10000);
       int(e.turn,1,1000);requireValue(typeof e.rage==='boolean');
       if(back)requireValue(!e.rage&&e.step===e.turn-1);
-      if(e.id==='fox')int(e.lights,0,9);
-      if(e.id==='tree')int(e.apples,0,Math.min(e.step,3));
-      if(e.id==='silverKing'){
-        int(e.foil,0,4);int(e.exposed,0,2);
-        requireValue((e.foil===0)===(e.exposed>0)&&e.foil>=4-e.step*2);
-      }
-      if(e.id==='archToge'){
-        int(e.share,0,6);requireValue(e.step!==0||e.share===2);
-      }
-      if(e.id==='seraph'){
-        list(e.chimes,k=>requireValue(['hit','guard','skill'].includes(k)),2);
-        requireValue(e.step===e.turn-1&&e.step%3===e.chimes.length);
-      }else requireValue(e.chimes===undefined);
+      bossState(e);
       if(r.phase==='fight'){requireValue(e.hp>0);for(const k of ['boost','cover','prep'])int(r[k],0,5000)}
       if(r.phase==='lost')requireValue(!r.hp);
       if(r.phase==='lunch')requireValue(r.room.boss&&r.floor<last&&!e.hp&&(!back||s.second.marks[r.hero]>=r.floor));
@@ -174,7 +299,6 @@ const Saves=((D,G)=>{
         obj(r.store);thing(r.store.daily,'道具');requireValue(typeof r.store.sold==='boolean');
       }
     }
-    return s;
   }
   function parse(text){
     requireValue(typeof text==='string'&&text.length<=limit);
@@ -193,7 +317,14 @@ const Saves=((D,G)=>{
   }
   function encode(state){
     validate(state);
-    return JSON.stringify({format,version:1,created:new Date().toISOString(),checksum:checksum(state),state});
+    const text=JSON.stringify({format,version:1,created:new Date().toISOString(),checksum:checksum(state),state});
+    requireValue(text.length<=limit);
+    return text;
+  }
+  function encodeFile(state){
+    const text=encode(state);
+    requireValue(new TextEncoder().encode(text).byteLength<=limit);
+    return text;
   }
   function decode(text){
     const file=parse(text);obj(file);
@@ -201,6 +332,6 @@ const Saves=((D,G)=>{
     return validate(file.state);
   }
   function local(text){return validate(parse(text))}
-  return {key,limit,encode,decode,local,validate};
+  return {key,limit,encode,encodeFile,decode,local,validate};
 })(typeof module==='undefined'?TowerData:require('./data.js'),typeof module==='undefined'?Tower:require('./engine.js'));
 if(typeof module!=='undefined')module.exports=Saves;

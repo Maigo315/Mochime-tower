@@ -227,10 +227,32 @@ const TowerData = (() => {
       ['大盛り朝ごはん','体力を35回復。',{cost:6,heal:35}],['おやつを包んでもらう','しゅわしゅわ水を1本入手。',{goods:['soda']}],['特製お弁当','体力を15回復。すっぱい顔のもとと非常用こたつを入手。',{cost:12,heal:15,goods:['plum','blanket']}]]}
   };
   const second=(typeof module==='undefined'?secondChapter:require('./second.js'))({cast,add,friend,events});
-  return {cast,things,events,second, starters:['plain','box','pudding'], weapons:['toast','fork','spoon'], supplies:['milk','soda','jam'],
+  // Freeze the v5 roster before any EX registrations. Both old chapters share it.
+  const regular=Object.freeze(Object.keys(cast));
+  const regularThings=Object.freeze(Object.keys(things)),regularEvents=Object.freeze(Object.keys(events));
+  const makeEx=typeof module==='undefined'?exChapter:require('./ex.js'),ex=makeEx();
+  const first={bosses:{10:'king',20:'fox',30:'seraph'},last:30};
+  const chapter=n=>n===1?first:n===2?second:n===3?ex:null;
+  const data={cast,things,events,regular,regularThings,regularEvents,second,ex,chapter, starters:['plain','box','pudding'], weapons:['toast','fork','spoon'], supplies:['milk','soda','jam'],
     drops:{武器:['pan','whisk','pen','ladle','baguette'],防具:['pillow','scarf','towel','lid','shell','apron'],道具:['milk','jam','soda','plum','blanket','cake'],特性:['gum','rebound','honey','heal','steel','breathe','double','sip','sweet','tip','spiral','orbit','jelly','frost','moss'],技:['puff','wall','pour','nap','fry','sprout','ice','bite','noise','bloom','leave','shellRoll']},
     upper,lunch,counter, extras:['skewer','kettle','mitt','band','char','fold','picnicRice','ash','shade','fortune','steam','ink','dolls','glint','embers','eclipse','leaves'],
     summit,charms,finalDrops:['rolling','oven','feathers','flour','vow','kiln','flex','goo','stretch','ripple','wing','whisking','march','fire','pose','puddle','noodle','splash'],
-    bosses:{10:'king',20:'fox',30:'seraph'}, last:30};
+    ...first};
+  const bosses=[...Object.values(first.bosses),...Object.values(second.bosses)];
+  const lower=second.original.filter(id=>id!=='origin'&&!bosses.includes(id)&&!upper.includes(id)&&!summit.includes(id));
+  const groups=[lower,upper,summit,...second.groups,['dragon','metal','starlet','snow','angel','phantom']];
+  const guests=(typeof module==='undefined'?exFriends:require('./friends.js'))({add,friend,cast,things});
+  // Each new friend appears in its own section and again halfway around the tower.
+  groups.forEach((g,i)=>groups[i]=[...g,...guests.regular.filter((_,j)=>Math.floor(j/2)===i||Math.floor(j/2)===(i+5)%10)]);
+  data.guests=guests;
+  data.exPools={bosses:bosses.concat(guests.bosses),groups,special:guests.special,limited:guests.limited,focus:Object.keys(data.drops)};
+  data.exRoute=ex.routes(data.exPools);
+  // When shortening a release, finish suspended journeys at their original length.
+  const original=makeEx(1000);
+  const legacy=original.last===ex.last?null:{...original,route:original.routes(data.exPools)};
+  const current={...ex,route:data.exRoute};
+  data.course=t=>legacy?.accepts(t)?legacy:current;
+  data.maxRecord=Math.max(original.last,ex.last);
+  return data;
 })();
 if(typeof module!=='undefined') module.exports=TowerData;
