@@ -643,3 +643,74 @@ body:has(dialog[open]){overflow:hidden}
   .mechanic{top:4px;gap:0;font-size:12px;padding:3px 7px}
   .banquet .ring .figure{max-height:29vh}
 }
+
+/* 三時のしおり */
+.chapters:has(.expick){width:min(100%,940px)}
+.expick[aria-pressed=true]{background:linear-gradient(#357e83,#22565f);color:#fff5be;border-color:#173d48;box-shadow:0 4px #193745,inset 0 2px #83cdbe}
+.exrecord{display:block;line-height:1.65;margin:4px auto}
+.exmode{margin:0;gap:8px}.exmode button{font-size:.94rem;padding:.5em .9em}
+.ex .kitinfo{min-height:3em;font-size:.9rem;margin-top:10px;line-height:1.55}
+.ex .level{background:linear-gradient(#367a81,#22404e);color:#fff9dc;white-space:nowrap}
+.ex .arena{gap:clamp(9px,1.8vh,18px)}
+.exstrip{align-self:center;display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:3px 18px;padding:6px 18px;line-height:1.45;font-size:.88rem;border:2px solid #643b32;border-radius:21px;background:#fff3d8;color:#61371e;box-shadow:0 3px #59342888;max-width:100%}
+.exstrip span{display:inline-flex;gap:5px;align-items:center}
+.exstrip .icon{width:1.15em;height:1.15em}
+.exstrip b{color:#226364}
+.ex .command span{min-width:0}
+.ex .command small{white-space:normal;line-height:1.25;display:block}
+.ex .exmark{width:max-content;max-width:44%;line-height:1.35}
+.exmark .icon{height:26px}
+.ex .forecast{overflow-wrap:anywhere}
+.ex .prizes img{height:48px;width:48px;object-fit:contain}
+.ex .hero,.ex .loadout,.ex .friend{min-width:0}
+.ex .flavortext{line-height:1.55}
+.ex .stack .chosen,dialog .stack .chosen{background:#ffebb1}
+.ex .prep .actions{flex-wrap:wrap}
+.ex .prep .actions button{min-width:0}
+.ex .backstory{padding:6px}
+.ex .row small{line-height:1.5}
+.ex .tools{flex-shrink:0}
+@media(max-width:850px){
+  .chapters:has(.expick){flex-wrap:wrap;gap:9px}
+  .chapters .expick{flex-basis:100%}
+  .chapters .expick span{display:flex;gap:10px;align-items:center}
+  .prep:has(.chapters) .expick img{height:37px}
+  .exstrip{padding:5px 10px;gap:2px 9px;font-size:12px}
+  .ex .steps{display:none}
+}
+@media(max-width:710px){
+  .ex .arena{gap:10px;min-height:614px}
+  .ex .meter h3{font-size:clamp(11px,3.35vw,15px);overflow-wrap:anywhere;height:auto;line-height:1.3}
+  .ex .meter h3 .stat{font-size:11px}
+  .ex .forecast{font-size:12px;line-height:1.32}
+  .ex .ring{padding-bottom:0}
+  .ex .command small{font-size:11px}
+  .ex .command .icon{height:30px}
+  .ex .command{gap:4px}
+  .ex .exmark{max-width:58%;width:max-content}
+  .ex .exmark b{white-space:normal}
+  .ex .ring:has(.bells,.warning,.lanterns) .figure{max-height:min(38vw,20vh);height:61%}
+  .ex .exstrip{font-size:11px;gap:2px 6px}
+  .ex .picker b{font-size:12px}
+  .ex .exmode button{font-size:12px}
+  .ex .prizes img{height:35px;width:35px}
+}
+@media(max-height:490px) and (orientation:landscape){
+  .ex .arena{min-height:470px;gap:7px}
+  .ex .ring .figure{max-height:24vh}
+  .ex .command small{font-size:11px}
+}
+
+.ex .forecast{display:block}
+.ex .forecast b{white-space:nowrap;margin-right:.45em}
+.ex .forecast span{overflow-wrap:normal}
+.exstrip{position:relative;padding-right:30px}
+.exstrip i{position:absolute;right:7px;top:50%;transform:translateY(-50%);background:#307067;color:#fff;border-radius:50%;font-size:13px;line-height:18px;width:18px;font-style:normal}
+@media(max-width:710px){
+ .ex .ring:has(.bells,.lanterns,.warning){min-height:170px}
+ .ex .ring .bells,.ex .ring .lanterns{top:0}
+ .ex .ring:has(.bells,.lanterns,.warning) .figure{max-height:calc(100% - 85px)}
+ .ex .forecast b{white-space:normal}
+ .ex .forecast span{display:block}
+ .ex .exstrip{padding-right:30px}
+}
